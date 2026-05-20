@@ -192,10 +192,16 @@ export default function PrinterScreen({ navigation, route }) {
                   </View>
                 ) : null}
 
-                <View style={styles.previewRow}>
-                  <Text style={styles.previewMeta}>{settings?.fields?.precio?.label ?? 'Precio'}: ${etiqueta.precio}</Text>
-                  <Text style={styles.previewMeta}>{settings?.fields?.cantidad?.label ?? 'Cantidad'}: {etiqueta.cantidad}</Text>
-                </View>
+                {(((settings?.fields?.precio?.enabled !== false) && etiqueta.precio) || ((settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad)) ? (
+                  <View style={styles.previewRow}>
+                    {(settings?.fields?.precio?.enabled !== false) && etiqueta.precio
+                      ? <Text style={styles.previewMeta}>{settings?.fields?.precio?.label ?? 'Precio'}: ${etiqueta.precio}</Text>
+                      : null}
+                    {(settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad
+                      ? <Text style={styles.previewMeta}>{settings?.fields?.cantidad?.label ?? 'Cantidad'}: {etiqueta.cantidad}</Text>
+                      : null}
+                  </View>
+                ) : null}
                 <View style={styles.previewRow}>
                   <Text style={styles.previewMeta}>{settings?.fields?.fechaCreacion?.label ?? 'Fecha de creación'}: {etiqueta.fechaCreacion}</Text>
                   <Text style={styles.previewMeta}>{settings?.fields?.fechaVencimiento?.label ?? 'Fecha de vencimiento'}: {etiqueta.fechaVencimiento}</Text>

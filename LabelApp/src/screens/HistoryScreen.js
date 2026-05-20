@@ -3,7 +3,7 @@ import { View, Text, FlatList, TouchableOpacity,
          StyleSheet, Alert, TextInput, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getLabels, deleteLabel, getPrinter } from '../utils/storage';
+import { getLabels, deleteLabel, getPrinter, getSettings } from '../utils/storage';
 import { connectPrinter, printLabel } from '../utils/printer';
 
 function parseDateString(value) {
@@ -33,11 +33,23 @@ export default function HistoryScreen({ navigation }) {
   const [soloVencidas, setSoloVencidas] = useState(false);
   const [soloPorVencer, setSoloPorVencer] = useState(false);
   const [imprimiendoId, setImprimiendoId] = useState(null);
+  const [settings, setSettings] = useState(null);
   const insets = useSafeAreaInsets();
 
   // Se ejecuta cada vez que entras a esta pantalla
   useFocusEffect(useCallback(() => {
-    getLabels().then(data => setEtiquetas([...data].reverse()));
+    let cancelled = false;
+    getLabels().then(data => {
+      if (cancelled) return;
+      setEtiquetas([...data].reverse());
+    });
+    getSettings().then(s => {
+      if (cancelled) return;
+      setSettings(s);
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []));
 
   const handleEliminar = (id) => {
@@ -134,7 +146,7 @@ export default function HistoryScreen({ navigation }) {
             <View style={styles.cardBody}>
               <Text style={styles.cardTitulo}>{item.titulo}</Text>
               <Text style={styles.cardNombre}>{item.nombre}</Text>
-              {item.precio ? <Text style={styles.cardDetalle}>💲 {item.precio}</Text> : null}
+              {(settings?.fields?.precio?.enabled !== false) && item.precio ? <Text style={styles.cardDetalle}>💲 {item.precio}</Text> : null}
               {item.fechaVencimiento
                 ? <Text style={styles.cardDetalle}>📅 Vence: {item.fechaVencimiento}</Text>
                 : null}

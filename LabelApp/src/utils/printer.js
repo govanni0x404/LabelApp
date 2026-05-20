@@ -160,6 +160,8 @@ function buildESCPOS(e, opts = {}) {
 
   const printDescripcion = (fields?.descripcion?.enabled !== false);
   const printItems = (fields?.items?.enabled !== false);
+  const printPrecio = (fields?.precio?.enabled !== false);
+  const printCantidad = (fields?.cantidad?.enabled !== false);
 
   if (printDescripcion && e.descripcion) {
     add(CMD.ALIGN_LEFT);
@@ -184,8 +186,8 @@ function buildESCPOS(e, opts = {}) {
   const labelVence = String(fields?.fechaVencimiento?.label ?? 'Vencimien');
 
   add(sep);
-  if (e.precio)   add(`${labelPrecio}:    $${e.precio}\n`);
-  if (e.cantidad) add(`${labelCantidad}:  ${e.cantidad}\n`);
+  if (printPrecio && e.precio)   add(`${labelPrecio}:    $${e.precio}\n`);
+  if (printCantidad && e.cantidad) add(`${labelCantidad}:  ${e.cantidad}\n`);
   add(sep);
 
   add(`${labelCreacion}:  ${e.fechaCreacion}\n`);

@@ -17,7 +17,7 @@ const DEFAULT_SETTINGS = {
     nombre: { label: 'Nombre', enabled: true, required: true },
     descripcion: { label: 'Descripción', enabled: true, required: false },
     items: { label: 'Items', enabled: true, required: false },
-    precio: { label: 'Precio', enabled: true, required: true },
+    precio: { label: 'Precio', enabled: true, required: false },
     cantidad: { label: 'Cantidad', enabled: true, required: true },
     fechaCreacion: { label: 'Fecha de creación', enabled: true, required: true },
     fechaVencimiento: { label: 'Fecha de vencimiento', enabled: true, required: true },

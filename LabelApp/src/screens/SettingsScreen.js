@@ -16,7 +16,7 @@ const FIELD_ORDER = [
 ];
 
 function isRequiredField(key) {
-  return ['titulo', 'nombre', 'precio', 'cantidad', 'fechaCreacion', 'fechaVencimiento'].includes(key);
+  return ['titulo', 'nombre', 'cantidad', 'fechaCreacion', 'fechaVencimiento'].includes(key);
 }
 
 export default function SettingsScreen() {

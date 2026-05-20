@@ -16,7 +16,7 @@ const CAMPOS = [
   { key: 'nombre',           label: 'Nombre',                  placeholder: 'Ej: Leche entera', required: true },
   { key: 'descripcion',      label: 'Descripción',             placeholder: 'Descripción general', multi: true, required: false },
   { key: 'items',            label: 'Items (separados por ,)', placeholder: 'Ej: Item 1, Item 2', required: false },
-  { key: 'precio',           label: 'Precio',                  placeholder: 'Ej: 1990', numeric: true, required: true },
+  { key: 'precio',           label: 'Precio',                  placeholder: 'Ej: 1990', numeric: true, required: false },
   { key: 'cantidad',         label: 'Cantidad',                placeholder: 'Ej: 10', numeric: true, required: true },
   { key: 'fechaCreacion',    label: 'Fecha de creación',       placeholder: 'DD/MM/AAAA', required: true },
   { key: 'fechaVencimiento', label: 'Fecha de vencimiento',    placeholder: 'DD/MM/AAAA', required: true },
@@ -164,8 +164,8 @@ export default function LabelFormScreen({ navigation, route }) {
   };
 
   const handleGrabar = async () => {
-    if (!form.titulo.trim() || !form.nombre.trim() || !form.precio.trim() || !form.cantidad.trim()) {
-      Alert.alert('Campos requeridos', 'Título, Nombre, Precio y Cantidad son obligatorios.');
+    if (!form.titulo.trim() || !form.nombre.trim() || !form.cantidad.trim()) {
+      Alert.alert('Campos requeridos', 'Título, Nombre y Cantidad son obligatorios.');
       return;
     }
     if (!parseDateString(form.fechaCreacion) || !parseDateString(form.fechaVencimiento)) {
@@ -197,8 +197,8 @@ export default function LabelFormScreen({ navigation, route }) {
   };
 
   const handleGuardarPlantilla = async () => {
-    if (!form.titulo.trim() || !form.nombre.trim() || !form.precio.trim() || !form.cantidad.trim()) {
-      Alert.alert('Campos requeridos', 'Título, Nombre, Precio y Cantidad son obligatorios.');
+    if (!form.titulo.trim() || !form.nombre.trim() || !form.cantidad.trim()) {
+      Alert.alert('Campos requeridos', 'Título, Nombre y Cantidad son obligatorios.');
       return;
     }
     if (!parseDateString(form.fechaCreacion) || !parseDateString(form.fechaVencimiento)) {

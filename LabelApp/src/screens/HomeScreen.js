@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPrinter } from '../utils/storage';
@@ -43,41 +43,50 @@ export default function HomeScreen({ navigation }) {
   ];
 
   return (
-    <View style={[styles.container, { paddingBottom: 20 + insets.bottom }]}>
-      <Text style={styles.bienvenida}>¿Qué deseas hacer?</Text>
+    <View style={styles.container}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: 20 + insets.top, paddingBottom: 32 + insets.bottom },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={styles.bienvenida}>¿Qué deseas hacer?</Text>
 
-      <View style={[styles.printerBox, printerOk === true && styles.printerOk, printerOk === false && styles.printerBad]}>
-        <View style={styles.printerRow}>
-          <Text style={styles.printerTitle}>🖨️ Impresora</Text>
-          <TouchableOpacity style={styles.printerBtn} onPress={handleReconnect} disabled={checking}>
-            {checking
-              ? <ActivityIndicator />
-              : <Text style={styles.printerBtnText}>{printer?.id ? 'Reconectar' : 'Configurar'}</Text>
-            }
-          </TouchableOpacity>
+        <View style={[styles.printerBox, printerOk === true && styles.printerOk, printerOk === false && styles.printerBad]}>
+          <View style={styles.printerRow}>
+            <Text style={styles.printerTitle}>🖨️ Impresora</Text>
+            <TouchableOpacity style={styles.printerBtn} onPress={handleReconnect} disabled={checking}>
+              {checking
+                ? <ActivityIndicator />
+                : <Text style={styles.printerBtnText}>{printer?.id ? 'Reconectar' : 'Configurar'}</Text>
+              }
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.printerText}>
+            {printer?.id ? `Guardada: ${printer.name ?? printer.id}` : 'No hay impresora guardada.'}
+          </Text>
         </View>
-        <Text style={styles.printerText}>
-          {printer?.id ? `Guardada: ${printer.name ?? printer.id}` : 'No hay impresora guardada.'}
-        </Text>
-      </View>
 
-      {opciones.map(op => (
-        <TouchableOpacity
-          key={op.ruta}
-          style={[styles.card, { borderLeftColor: op.color }]}
-          onPress={() => navigation.navigate(op.ruta)}
-        >
-          <Text style={styles.cardEmoji}>{op.emoji}</Text>
-          <Text style={styles.cardLabel}>{op.label}</Text>
-          <Text style={styles.cardArrow}>›</Text>
-        </TouchableOpacity>
-      ))}
+        {opciones.map(op => (
+          <TouchableOpacity
+            key={op.ruta}
+            style={[styles.card, { borderLeftColor: op.color }]}
+            onPress={() => navigation.navigate(op.ruta)}
+          >
+            <Text style={styles.cardEmoji}>{op.emoji}</Text>
+            <Text style={styles.cardLabel}>{op.label}</Text>
+            <Text style={styles.cardArrow}>›</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container:   { flex: 1, backgroundColor: '#f5f5f5', padding: 20, paddingTop: 32 },
+  container:   { flex: 1, backgroundColor: '#f5f5f5' },
+  content:     { padding: 20 },
   bienvenida:  { fontSize: 22, fontWeight: '700', color: '#1f2937', marginBottom: 24 },
   printerBox:  { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 16,
                  borderWidth: 1, borderColor: '#e5e7eb' },

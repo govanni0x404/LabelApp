@@ -7,6 +7,7 @@ import PrinterScreen   from '../screens/PrinterScreen';
 import ScanQrScreen    from '../screens/ScanQrScreen';
 import TemplatesScreen from '../screens/TemplatesScreen';
 import SettingsScreen  from '../screens/SettingsScreen';
+import HiddenInventoryScreen from '../screens/HiddenInventoryScreen';
 
 const Stack = createStackNavigator();
 
@@ -35,6 +36,8 @@ export default function AppNavigator() {
         options={{ title: 'Plantillas' }} />
       <Stack.Screen name="Settings"  component={SettingsScreen}
         options={{ title: 'Configuración' }} />
+      <Stack.Screen name="HiddenInventory" component={HiddenInventoryScreen}
+        options={{ title: 'Control interno' }} />
     </Stack.Navigator>
   );
 }

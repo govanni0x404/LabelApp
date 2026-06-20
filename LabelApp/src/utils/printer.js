@@ -70,6 +70,17 @@ function wrapTextByWords(text, width) {
   return out.length ? out : [''];
 }
 
+function padRight(value, width) {
+  const w = Math.max(0, Number(width) || 0);
+  return trunc(String(value ?? ''), w).padEnd(w, ' ');
+}
+
+function compactLabel(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 let PRINT_QUEUE = Promise.resolve();
 
 function enqueue(task) {
@@ -203,6 +214,77 @@ function buildESCPOS(e, opts = {}) {
   return Buffer.from(bytes);
 }
 
+function buildInventoryPreviewText(data) {
+  const title = compactLabel(data?.titulo || 'INVENTARIO');
+  const grupo = compactLabel(data?.grupo);
+  const serial = compactLabel(data?.serial);
+  const descripcion = compactLabel(data?.descripcion);
+  const ubicacion = compactLabel(data?.ubicacion);
+  const cantidad = compactLabel(data?.cantidad);
+  const fecha = compactLabel(data?.fecha);
+  const footer = compactLabel(data?.footer || 'CONTROL INTERNO');
+
+  return [
+    title,
+    `[          ]`,
+    `Grupo: ${grupo}`,
+    `Serie: ${serial}`,
+    `Descripcion: ${descripcion}`,
+    `Ubicacion: ${ubicacion}`,
+    `Cantidad: ${cantidad}`,
+    `Fecha: ${fecha}`,
+    footer,
+  ].filter(Boolean).join('\n');
+}
+
+function buildInventoryESCPOS(data, opts = {}) {
+  const lineWidth = Math.max(24, Math.min(32, Number(opts.lineWidth) || 24));
+  const boxInnerWidth = 10;
+  const boxBorder = `+${'-'.repeat(boxInnerWidth)}+\n`;
+  const boxBody = `|${' '.repeat(boxInnerWidth)}|\n`;
+  const title = compactLabel(data?.titulo || 'INVENTARIO');
+  const grupo = compactLabel(data?.grupo);
+  const serial = compactLabel(data?.serial);
+  const descripcion = wrapTextByWords(`Descripcion: ${compactLabel(data?.descripcion)}`, lineWidth).slice(0, 2);
+  const ubicacion = compactLabel(data?.ubicacion);
+  const cantidad = compactLabel(data?.cantidad);
+  const fecha = compactLabel(data?.fecha);
+  const footer = compactLabel(data?.footer || 'CONTROL INTERNO');
+  const ubicacionLines = wrapTextByWords(`Ubicacion: ${ubicacion}`, lineWidth).slice(0, 2);
+
+  const bytes = [];
+  const add = (...chunks) => chunks.forEach(chunk => {
+    if (Array.isArray(chunk)) bytes.push(...chunk);
+    else if (typeof chunk === 'string') bytes.push(...toBytes(chunk));
+  });
+
+  add(CMD.INIT);
+  add(CMD.ALIGN_CENTER);
+  add(CMD.FONT_LARGE, CMD.BOLD_ON);
+  add(`${trunc(title, 18)}\n`);
+  add(CMD.FONT_NORMAL, CMD.BOLD_OFF);
+  add(CMD.ALIGN_LEFT);
+  add(boxBorder);
+  add(boxBody);
+  add(boxBody);
+  add(boxBorder);
+  add(`${padRight(`Grupo: ${grupo}`, lineWidth)}\n`);
+  add(`${padRight(`Serie: ${serial}`, lineWidth)}\n`);
+  descripcion.forEach(line => add(`${padRight(line, lineWidth)}\n`));
+  ubicacionLines.forEach(line => add(`${padRight(line, lineWidth)}\n`));
+  add(`${padRight(`Cantidad: ${cantidad}`, lineWidth)}\n`);
+  add(`${padRight(`Fecha: ${fecha}`, lineWidth)}\n`);
+  add(CMD.FEED_LINE);
+  add(CMD.ALIGN_CENTER);
+  add(CMD.BOLD_ON);
+  add(`${trunc(footer, lineWidth)}\n`);
+  add(CMD.BOLD_OFF);
+  add(CMD.FEED_3);
+  add(CMD.CUT);
+
+  return Buffer.from(bytes);
+}
+
 export function buildPreviewText(e) {
   const items = e.items
     ? e.items.split(',').map(i => i.trim()).filter(Boolean)
@@ -229,6 +311,10 @@ export function buildPreviewText(e) {
   if (e.fechaCreacion) text += `Creacion:  ${e.fechaCreacion}\n`;
   if (e.fechaVencimiento) text += `Vencimien: ${e.fechaVencimiento}\n`;
   return text;
+}
+
+export function buildPrivatePreviewText(data) {
+  return buildInventoryPreviewText(data);
 }
 
 // ─── API pública ──────────────────────────────────────────────────────────────
@@ -345,6 +431,34 @@ export async function printLabel(device, etiqueta, opts = {}) {
     let dev = device;
     for (let i = 0; i < copies; i++) {
       const data = buildESCPOS(etiqueta, { lineWidth, fields });
+      try {
+        await dev.write(data);
+      } catch (e) {
+        const id = dev?.id ?? dev?.address;
+        if (!id) throw e;
+        const reconnect = await connectPrinter(id);
+        dev = { ...reconnect, id };
+        await dev.write(data);
+      }
+      if (delayMs && i < copies - 1) {
+        await new Promise(r => setTimeout(r, delayMs));
+      }
+    }
+
+    return true;
+  });
+}
+
+export async function printInventoryLabel(device, etiqueta, opts = {}) {
+  return enqueue(async () => {
+    const settings = await getSettings().catch(() => null);
+    const lineWidth = 24;
+    const copies = Math.max(1, Number(opts?.copies ?? settings?.defaultCopies ?? 1) || 1);
+    const delayMs = Math.max(0, Number(opts?.delayMs ?? settings?.printDelayMs ?? 0) || 0);
+
+    let dev = device;
+    for (let i = 0; i < copies; i++) {
+      const data = buildInventoryESCPOS(etiqueta, { lineWidth });
       try {
         await dev.write(data);
       } catch (e) {

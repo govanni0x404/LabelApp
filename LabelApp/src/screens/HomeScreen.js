@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,11 +10,20 @@ export default function HomeScreen({ navigation }) {
   const [checking, setChecking] = useState(false);
   const [printerOk, setPrinterOk] = useState(null);
   const insets = useSafeAreaInsets();
+  const secretTapRef = useRef({ count: 0, timeout: null });
 
   useFocusEffect(useCallback(() => {
     setPrinterOk(null);
     getPrinter().then(setPrinter);
   }, []));
+
+  useEffect(() => {
+    return () => {
+      if (secretTapRef.current.timeout) {
+        clearTimeout(secretTapRef.current.timeout);
+      }
+    };
+  }, []);
 
   const handleReconnect = async () => {
     if (!printer?.id) {
@@ -34,6 +43,24 @@ export default function HomeScreen({ navigation }) {
     }
   };
 
+  const handleSecretOpen = () => {
+    if (secretTapRef.current.timeout) {
+      clearTimeout(secretTapRef.current.timeout);
+    }
+
+    secretTapRef.current.count += 1;
+    secretTapRef.current.timeout = setTimeout(() => {
+      secretTapRef.current.count = 0;
+      secretTapRef.current.timeout = null;
+    }, 2200);
+
+    if (secretTapRef.current.count >= 5) {
+      clearTimeout(secretTapRef.current.timeout);
+      secretTapRef.current = { count: 0, timeout: null };
+      navigation.navigate('HiddenInventory');
+    }
+  };
+
   const opciones = [
     { emoji: '➕', label: 'Nuevo Diseño', ruta: 'LabelForm', color: '#6366f1' },
     { emoji: '📋', label: 'Historial',      ruta: 'History',   color: '#0ea5e9' },
@@ -47,11 +74,13 @@ export default function HomeScreen({ navigation }) {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: 20 + insets.top, paddingBottom: 32 + insets.bottom },
+          { paddingTop: 8 + insets.top, paddingBottom: 32 + insets.bottom },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.bienvenida}>¿Qué deseas hacer?</Text>
+        <TouchableOpacity activeOpacity={1} onPress={handleSecretOpen}>
+          <Text style={styles.bienvenida}>¿Qué deseas hacer?</Text>
+        </TouchableOpacity>
 
         <View style={[styles.printerBox, printerOk === true && styles.printerOk, printerOk === false && styles.printerBad]}>
           <View style={styles.printerRow}>
@@ -87,7 +116,7 @@ export default function HomeScreen({ navigation }) {
 const styles = StyleSheet.create({
   container:   { flex: 1, backgroundColor: '#f5f5f5' },
   content:     { padding: 20 },
-  bienvenida:  { fontSize: 22, fontWeight: '700', color: '#1f2937', marginBottom: 24 },
+  bienvenida:  { fontSize: 22, fontWeight: '700', color: '#1f2937', marginBottom: 16 },
   printerBox:  { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 16,
                  borderWidth: 1, borderColor: '#e5e7eb' },
   printerOk:   { borderColor: '#10b981', backgroundColor: '#ecfdf5' },

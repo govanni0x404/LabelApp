@@ -6,11 +6,12 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'qrcode';
-import { scanPrinters, connectPrinter, printLabel } from '../utils/printer';
+import { scanPrinters, connectPrinter, printLabel, printInventoryLabel } from '../utils/printer';
 import { getPrinter, savePrinter, getSettings } from '../utils/storage';
 
 export default function PrinterScreen({ navigation, route }) {
   const etiqueta = route.params?.etiqueta ?? null;
+  const printMode = route.params?.printMode ?? 'default';
   const insets = useSafeAreaInsets();
 
   const [dispositivos, setDispositivos] = useState([]);
@@ -28,6 +29,7 @@ export default function PrinterScreen({ navigation, route }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      if (printMode === 'inventory50') { setQrUri(null); return; }
       if (!etiqueta?.id) { setQrUri(null); return; }
       try {
         const uri = await QRCode.toDataURL(`LBLAPP2:${etiqueta.id}`, { errorCorrectionLevel: 'M', margin: 1, scale: 6 });
@@ -41,7 +43,7 @@ export default function PrinterScreen({ navigation, route }) {
     return () => {
       cancelled = true;
     };
-  }, [etiqueta?.id]);
+  }, [etiqueta?.id, printMode]);
 
   useFocusEffect(useCallback(() => {
     let cancelled = false;
@@ -118,7 +120,11 @@ export default function PrinterScreen({ navigation, route }) {
     setImprimiendo(true);
     try {
       const n = Math.max(1, Number(String(copies ?? '').replace(/\D+/g, '')) || 1);
-      await printLabel(device, etiqueta, { copies: n });
+      if (printMode === 'inventory50') {
+        await printInventoryLabel(device, etiqueta, { copies: n });
+      } else {
+        await printLabel(device, etiqueta, { copies: n });
+      }
       Alert.alert('✅ Enviado', 'La etiqueta fue enviada a la impresora.', [
         { text: 'OK', onPress: volverAlMenu },
       ], { cancelable: false });
@@ -172,48 +178,70 @@ export default function PrinterScreen({ navigation, route }) {
       {etiqueta && (
         <>
           <View style={styles.infoEtiqueta}>
-            <Text style={styles.infoText}>📄 Vista previa</Text>
+            <Text style={styles.infoText}>
+              {printMode === 'inventory50' ? '📄 Vista previa adhesiva 50x30' : '📄 Vista previa'}
+            </Text>
           </View>
           <View style={styles.previewBox}>
             <ScrollView>
-              <View style={styles.previewCard}>
-                <Text style={styles.previewTitulo}>{etiqueta.titulo}</Text>
-                <Text style={styles.previewNombre}>{etiqueta.nombre}</Text>
-
-                {(settings?.fields?.descripcion?.enabled !== false) && etiqueta.descripcion
-                  ? <Text style={styles.previewDesc}>{etiqueta.descripcion}</Text>
-                  : null}
-
-                {(settings?.fields?.items?.enabled !== false) && etiqueta.items ? (
-                  <View>
-                    {String(etiqueta.items).split(',').map(s => s.trim()).filter(Boolean).map((s, idx) => (
-                      <Text key={`${s}-${idx}`} style={styles.previewItems}>• {s}</Text>
-                    ))}
+              {printMode === 'inventory50' ? (
+                <View style={styles.previewSecretCard}>
+                  <Text style={styles.previewSecretHeader}>{etiqueta.titulo || 'INVENTARIO'}</Text>
+                  <View style={styles.previewSecretTop}>
+                    <View style={styles.previewSecretSquare} />
                   </View>
-                ) : null}
-
-                {(((settings?.fields?.precio?.enabled !== false) && etiqueta.precio) || ((settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad)) ? (
+                  <View style={styles.previewSecretLines}>
+                    <Text style={styles.previewSecretLine}>Grupo: {etiqueta.grupo || '__________'}</Text>
+                    <Text style={styles.previewSecretLine}>Serie: {etiqueta.serial || '__________'}</Text>
+                  </View>
+                  <Text style={styles.previewDesc}>Descripcion: {etiqueta.descripcion || 'Producto'}</Text>
+                  <Text style={styles.previewDesc}>Ubicacion: {etiqueta.ubicacion || 'Sin definir'}</Text>
                   <View style={styles.previewRow}>
-                    {(settings?.fields?.precio?.enabled !== false) && etiqueta.precio
-                      ? <Text style={styles.previewMeta}>{settings?.fields?.precio?.label ?? 'Precio'}: ${etiqueta.precio}</Text>
-                      : null}
-                    {(settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad
-                      ? <Text style={styles.previewMeta}>{settings?.fields?.cantidad?.label ?? 'Cantidad'}: {etiqueta.cantidad}</Text>
-                      : null}
+                    <Text style={styles.previewMeta}>Cantidad: {etiqueta.cantidad || '-'}</Text>
+                    <Text style={styles.previewMeta}>Fecha: {etiqueta.fecha || '--/--/----'}</Text>
                   </View>
-                ) : null}
-                <View style={styles.previewRow}>
-                  <Text style={styles.previewMeta}>{settings?.fields?.fechaCreacion?.label ?? 'Fecha de creación'}: {etiqueta.fechaCreacion}</Text>
-                  <Text style={styles.previewMeta}>{settings?.fields?.fechaVencimiento?.label ?? 'Fecha de vencimiento'}: {etiqueta.fechaVencimiento}</Text>
+                  <Text style={styles.previewSecretFooter}>{etiqueta.footer || 'CONTROL INTERNO'}</Text>
                 </View>
+              ) : (
+                <View style={styles.previewCard}>
+                  <Text style={styles.previewTitulo}>{etiqueta.titulo}</Text>
+                  <Text style={styles.previewNombre}>{etiqueta.nombre}</Text>
 
-                <View style={styles.previewQrBox}>
-                  {qrUri
-                    ? <Image source={{ uri: qrUri }} style={styles.previewQrImg} resizeMode="contain" />
-                    : <Text style={styles.previewQrFallback}>QR</Text>
-                  }
+                  {(settings?.fields?.descripcion?.enabled !== false) && etiqueta.descripcion
+                    ? <Text style={styles.previewDesc}>{etiqueta.descripcion}</Text>
+                    : null}
+
+                  {(settings?.fields?.items?.enabled !== false) && etiqueta.items ? (
+                    <View>
+                      {String(etiqueta.items).split(',').map(s => s.trim()).filter(Boolean).map((s, idx) => (
+                        <Text key={`${s}-${idx}`} style={styles.previewItems}>• {s}</Text>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {(((settings?.fields?.precio?.enabled !== false) && etiqueta.precio) || ((settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad)) ? (
+                    <View style={styles.previewRow}>
+                      {(settings?.fields?.precio?.enabled !== false) && etiqueta.precio
+                        ? <Text style={styles.previewMeta}>{settings?.fields?.precio?.label ?? 'Precio'}: ${etiqueta.precio}</Text>
+                        : null}
+                      {(settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad
+                        ? <Text style={styles.previewMeta}>{settings?.fields?.cantidad?.label ?? 'Cantidad'}: {etiqueta.cantidad}</Text>
+                        : null}
+                    </View>
+                  ) : null}
+                  <View style={styles.previewRow}>
+                    <Text style={styles.previewMeta}>{settings?.fields?.fechaCreacion?.label ?? 'Fecha de creación'}: {etiqueta.fechaCreacion}</Text>
+                    <Text style={styles.previewMeta}>{settings?.fields?.fechaVencimiento?.label ?? 'Fecha de vencimiento'}: {etiqueta.fechaVencimiento}</Text>
+                  </View>
+
+                  <View style={styles.previewQrBox}>
+                    {qrUri
+                      ? <Image source={{ uri: qrUri }} style={styles.previewQrImg} resizeMode="contain" />
+                      : <Text style={styles.previewQrFallback}>QR</Text>
+                    }
+                  </View>
                 </View>
-              </View>
+              )}
             </ScrollView>
           </View>
         </>
@@ -271,12 +299,19 @@ const styles = StyleSheet.create({
   previewBox:    { backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb',
                    padding: 12, maxHeight: 220, marginBottom: 12 },
   previewCard:   { gap: 8 },
+  previewSecretCard: { gap: 8 },
   previewTitulo: { fontSize: 18, fontWeight: '900', color: '#111827', textAlign: 'center' },
   previewNombre: { fontSize: 16, fontWeight: '700', color: '#111827', textAlign: 'center' },
+  previewSecretHeader: { fontSize: 24, fontWeight: '900', color: '#111827', letterSpacing: 1 },
+  previewSecretTop: { alignItems: 'flex-start' },
+  previewSecretSquare: { width: 120, height: 58, borderWidth: 2, borderColor: '#374151', borderRadius: 4 },
+  previewSecretLines: { gap: 10, marginTop: 8 },
+  previewSecretLine: { fontSize: 14, color: '#111827', borderBottomWidth: 1, borderBottomColor: '#1f2937', paddingBottom: 4 },
   previewDesc:   { fontSize: 13, color: '#374151' },
   previewItems:  { fontSize: 13, color: '#374151', lineHeight: 18 },
   previewRow:    { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   previewMeta:   { fontSize: 12, color: '#6b7280' },
+  previewSecretFooter: { fontSize: 18, fontWeight: '900', color: '#111827', letterSpacing: 1, textAlign: 'center' },
   previewQrBox:  { alignSelf: 'center', width: 130, height: 130, borderRadius: 10,
                    borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fff',
                    alignItems: 'center', justifyContent: 'center' },

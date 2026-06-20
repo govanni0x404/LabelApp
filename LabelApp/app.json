@@ -2,7 +2,7 @@
   "expo": {
     "name": "LabelApp",
     "slug": "LabelApp",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "labelapp",
@@ -28,6 +28,7 @@
     },
     "android": {
       "package": "com.data.labelapp",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/icon.png"

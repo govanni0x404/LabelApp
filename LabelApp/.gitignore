@@ -41,3 +41,7 @@ app-example
 # generated native folders
 /ios
 /android
+
+# credenciales de firma (NO subir a GitHub)
+credentials.json
+*.keystore

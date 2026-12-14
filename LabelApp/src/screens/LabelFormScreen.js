@@ -5,7 +5,10 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { saveLabel, updateLabel, saveTemplate, updateTemplate, getSettings } from '../utils/storage';
+import { formatDate, parseDateString, addDays } from '../utils/dates';
+import { colors, radius, shadow } from '../theme';
 
 const DateTimePicker = Platform.OS === 'web'
   ? null
@@ -22,32 +25,17 @@ const CAMPOS = [
   { key: 'fechaVencimiento', label: 'Fecha de vencimiento',    placeholder: 'DD/MM/AAAA', required: true },
 ];
 
-function formatDate(date) {
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yyyy = String(date.getFullYear());
-  return `${dd}/${mm}/${yyyy}`;
-}
+const EMPTY_FORM = {
+  titulo: '', nombre: '', descripcion: '', items: '',
+  precio: '', cantidad: '', fechaCreacion: '', fechaVencimiento: '',
+};
 
-function parseDateString(value) {
-  if (!value) return null;
-  const parts = String(value).split(/\D+/).filter(Boolean).map(n => Number(n));
-  if (parts.length !== 3) return null;
-
-  let day = parts[0];
-  let month = parts[1];
-  let year = parts[2];
-
-  if (String(parts[0]).length === 4) {
-    year = parts[0];
-    month = parts[1];
-    day = parts[2];
-  }
-
-  if (!year || !month || !day) return null;
-  const date = new Date(year, month - 1, day);
-  if (Number.isNaN(date.getTime())) return null;
-  return date;
+// Copia solo los campos del formulario desde una etiqueta/plantilla.
+function pickForm(src, hoy) {
+  const out = {};
+  Object.keys(EMPTY_FORM).forEach(k => { out[k] = String(src?.[k] ?? ''); });
+  if (!out.fechaCreacion) out.fechaCreacion = hoy;
+  return out;
 }
 
 export default function LabelFormScreen({ navigation, route }) {
@@ -62,10 +50,7 @@ export default function LabelFormScreen({ navigation, route }) {
     navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
   };
 
-  const [form, setForm] = useState({
-    titulo: '', nombre: '', descripcion: '', items: '',
-    precio: '', cantidad: '', fechaCreacion: hoy, fechaVencimiento: '',
-  });
+  const [form, setForm] = useState({ ...EMPTY_FORM, fechaCreacion: hoy });
   const [guardando, setGuardando] = useState(false);
   const [dateField, setDateField] = useState(null);
   const [dateValue, setDateValue] = useState(new Date());
@@ -86,30 +71,8 @@ export default function LabelFormScreen({ navigation, route }) {
   }, []));
 
   useEffect(() => {
-    if (etiquetaEditar?.id) {
-      setForm({
-        titulo: String(etiquetaEditar.titulo ?? ''),
-        nombre: String(etiquetaEditar.nombre ?? ''),
-        descripcion: String(etiquetaEditar.descripcion ?? ''),
-        items: String(etiquetaEditar.items ?? ''),
-        precio: String(etiquetaEditar.precio ?? ''),
-        cantidad: String(etiquetaEditar.cantidad ?? ''),
-        fechaCreacion: String(etiquetaEditar.fechaCreacion ?? hoy),
-        fechaVencimiento: String(etiquetaEditar.fechaVencimiento ?? ''),
-      });
-      return;
-    }
-    if (!prefill) return;
-    setForm({
-      titulo: String(prefill.titulo ?? ''),
-      nombre: String(prefill.nombre ?? ''),
-      descripcion: String(prefill.descripcion ?? ''),
-      items: String(prefill.items ?? ''),
-      precio: String(prefill.precio ?? ''),
-      cantidad: String(prefill.cantidad ?? ''),
-      fechaCreacion: String(prefill.fechaCreacion ?? hoy),
-      fechaVencimiento: String(prefill.fechaVencimiento ?? ''),
-    });
+    if (etiquetaEditar?.id) setForm(pickForm(etiquetaEditar, hoy));
+    else if (prefill) setForm(pickForm(prefill, hoy));
   }, [etiquetaEditar, prefill, hoy]);
 
   const update = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
@@ -130,13 +93,13 @@ export default function LabelFormScreen({ navigation, route }) {
     }
 
     const chosen = selected ?? dateValue;
-    setDateField(null);
+    setDateValue(chosen);
+    // En iOS el selector es una rueda: se queda abierto hasta tocar "Listo".
+    if (Platform.OS !== 'ios') setDateField(null);
     update(field, formatDate(chosen));
     const days = Math.max(0, Number(settings?.autoExpiryDays) || 0);
     if (field === 'fechaCreacion' && days > 0) {
-      const v = new Date(chosen);
-      v.setDate(v.getDate() + days);
-      update('fechaVencimiento', formatDate(v));
+      update('fechaVencimiento', formatDate(addDays(chosen, days)));
     }
   };
 
@@ -147,9 +110,7 @@ export default function LabelFormScreen({ navigation, route }) {
     if (!cre) return;
     const venc = parseDateString(form.fechaVencimiento);
     if (venc) return;
-    const v = new Date(cre);
-    v.setDate(v.getDate() + days);
-    update('fechaVencimiento', formatDate(v));
+    update('fechaVencimiento', formatDate(addDays(cre, days)));
   }, [settings?.autoExpiryDays, form.fechaCreacion, form.fechaVencimiento]);
 
   const visibleCampos = useMemo(() => {
@@ -163,15 +124,27 @@ export default function LabelFormScreen({ navigation, route }) {
     }, 300);
   };
 
-  const handleGrabar = async () => {
+  // Revisa los campos obligatorios. Devuelve true si todo está bien.
+  const validar = () => {
     if (!form.titulo.trim() || !form.nombre.trim() || !form.cantidad.trim()) {
       Alert.alert('Campos requeridos', 'Título, Nombre y Cantidad son obligatorios.');
-      return;
+      return false;
     }
-    if (!parseDateString(form.fechaCreacion) || !parseDateString(form.fechaVencimiento)) {
+    const cre = parseDateString(form.fechaCreacion);
+    const venc = parseDateString(form.fechaVencimiento);
+    if (!cre || !venc) {
       Alert.alert('Fechas requeridas', 'Fecha de creación y fecha de vencimiento son obligatorias.');
-      return;
+      return false;
     }
+    if (venc < cre) {
+      Alert.alert('Fechas', 'La fecha de vencimiento no puede ser anterior a la de creación.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleGrabar = async () => {
+    if (!validar()) return;
     setGuardando(true);
     try {
       if (etiquetaEditar?.id) {
@@ -186,8 +159,7 @@ export default function LabelFormScreen({ navigation, route }) {
           { text: 'Imprimir', onPress: () => navigation.navigate('Printer', { etiqueta }) },
           { text: 'Menú', style: 'cancel', onPress: volverAlMenu },
         ]);
-        setForm({ titulo: '', nombre: '', descripcion: '', items: '',
-                  precio: '', cantidad: '', fechaCreacion: hoy, fechaVencimiento: '' });
+        setForm({ ...EMPTY_FORM, fechaCreacion: hoy });
       }
     } catch {
       Alert.alert('Error', 'No se pudo guardar.');
@@ -197,14 +169,7 @@ export default function LabelFormScreen({ navigation, route }) {
   };
 
   const handleGuardarPlantilla = async () => {
-    if (!form.titulo.trim() || !form.nombre.trim() || !form.cantidad.trim()) {
-      Alert.alert('Campos requeridos', 'Título, Nombre y Cantidad son obligatorios.');
-      return;
-    }
-    if (!parseDateString(form.fechaCreacion) || !parseDateString(form.fechaVencimiento)) {
-      Alert.alert('Fechas requeridas', 'Fecha de creación y fecha de vencimiento son obligatorias.');
-      return;
-    }
+    if (!validar()) return;
     try {
       const nombre = String(form.titulo).trim();
       const data = { ...form };
@@ -252,55 +217,80 @@ export default function LabelFormScreen({ navigation, route }) {
         contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
         keyboardShouldPersistTaps="handled"
       >
-        {visibleCampos.map((c, index) => (
-          <View key={`${c.key}-${etiquetaEditar?.id ?? 'new'}`} style={styles.campo}>
-            <Text style={styles.label}>
-              {(settings?.fields?.[c.key]?.label ?? c.label)}{c.required ? ' *' : ''}
-            </Text>
-            {c.key === 'fechaCreacion' || c.key === 'fechaVencimiento' ? (
-              <TouchableOpacity
-                style={[styles.input, styles.dateInput]}
-                onPress={() => openDatePicker(c.key)}
-                activeOpacity={0.8}
-              >
-                <Text style={form[c.key] ? styles.dateText : styles.datePlaceholder}>
-                  {form[c.key] || c.placeholder}
+        <View style={styles.card}>
+          {visibleCampos.map((c, index) => {
+            const isDate = c.key === 'fechaCreacion' || c.key === 'fechaVencimiento';
+            return (
+              <View key={`${c.key}-${etiquetaEditar?.id ?? 'new'}`} style={styles.campo}>
+                <Text style={styles.label}>
+                  {(settings?.fields?.[c.key]?.label ?? c.label)}
+                  {c.required ? <Text style={styles.required}> *</Text> : null}
                 </Text>
-              </TouchableOpacity>
-            ) : (
-              <TextInput
-                style={[styles.input, c.multi && styles.inputMulti]}
-                placeholder={c.placeholder}
-                value={form[c.key]}
-                onChangeText={v => update(c.key, v)}
-                keyboardType={c.numeric ? 'numeric' : 'default'}
-                multiline={!!c.multi}
-                onFocus={() => handleFocus(index)}
-                returnKeyType={index === visibleCampos.length - 1 ? 'done' : 'next'}
-              />
-            )}
-          </View>
-        ))}
+                {isDate ? (
+                  <TouchableOpacity
+                    style={[styles.input, styles.dateInput, dateField === c.key && styles.inputFocus]}
+                    onPress={() => openDatePicker(c.key)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={form[c.key] ? styles.dateText : styles.datePlaceholder}>
+                      {form[c.key] || c.placeholder}
+                    </Text>
+                    <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+                  </TouchableOpacity>
+                ) : (
+                  <TextInput
+                    style={[styles.input, c.multi && styles.inputMulti]}
+                    placeholder={c.placeholder}
+                    placeholderTextColor={colors.textSoft}
+                    value={form[c.key]}
+                    onChangeText={v => update(c.key, c.numeric ? v.replace(/[^\d.,]/g, '') : v)}
+                    keyboardType={c.numeric ? 'numeric' : 'default'}
+                    multiline={!!c.multi}
+                    onFocus={() => handleFocus(index)}
+                    returnKeyType={index === visibleCampos.length - 1 ? 'done' : 'next'}
+                  />
+                )}
+              </View>
+            );
+          })}
+        </View>
 
         {dateField && DateTimePicker && (
-          <DateTimePicker
-            value={dateValue}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={onChangeDate}
-            locale="es-CL"
-          />
+          <View style={styles.pickerBox}>
+            <DateTimePicker
+              value={dateValue}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              onChange={onChangeDate}
+              locale="es-CL"
+            />
+            {Platform.OS === 'ios' && (
+              <TouchableOpacity style={styles.pickerDone} onPress={() => setDateField(null)}>
+                <Text style={styles.pickerDoneText}>Listo</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         )}
 
-        <TouchableOpacity style={styles.button} onPress={handleGrabar} disabled={guardando}>
+        <TouchableOpacity style={styles.button} onPress={handleGrabar} disabled={guardando} activeOpacity={0.85}>
           {guardando
-            ? <ActivityIndicator color="#fff" />
-            : <Text style={styles.buttonText}>{etiquetaEditar ? '💾 Guardar cambios' : '💾 Grabar etiqueta'}</Text>
-          }
+            ? <ActivityIndicator color={colors.white} />
+            : (
+              <>
+                <Ionicons name="save-outline" size={20} color={colors.white} />
+                <Text style={styles.buttonText}>{etiquetaEditar ? 'Guardar cambios' : 'Grabar etiqueta'}</Text>
+              </>
+            )}
         </TouchableOpacity>
 
-        <TouchableOpacity style={[styles.button, styles.buttonSecondary]} onPress={handleGuardarPlantilla} disabled={guardando}>
-          <Text style={styles.buttonTextSecondary}>⭐ Guardar como plantilla</Text>
+        <TouchableOpacity
+          style={[styles.button, styles.buttonSecondary]}
+          onPress={handleGuardarPlantilla}
+          disabled={guardando}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="star-outline" size={20} color={colors.primary} />
+          <Text style={styles.buttonTextSecondary}>Guardar como plantilla</Text>
         </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -308,19 +298,29 @@ export default function LabelFormScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container:  { flex: 1, backgroundColor: '#f5f5f5' },
-  content:    { padding: 16 },
-  campo:      { marginBottom: 14 },
-  label:      { fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 5 },
-  input:      { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb',
-                borderRadius: 8, padding: 12, fontSize: 15, color: '#111827' },
-  inputMulti: { minHeight: 80, textAlignVertical: 'top' },
-  dateInput:  { justifyContent: 'center' },
-  dateText:   { fontSize: 15, color: '#111827' },
-  datePlaceholder: { fontSize: 15, color: '#9ca3af' },
-  button:     { backgroundColor: '#6366f1', padding: 16, borderRadius: 10,
-                alignItems: 'center', marginTop: 10 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  buttonSecondary: { backgroundColor: '#e5e7eb' },
-  buttonTextSecondary: { color: '#111827', fontSize: 16, fontWeight: '700' },
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, paddingBottom: 4, ...shadow },
+  campo: { marginBottom: 14 },
+  label: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginBottom: 6 },
+  required: { color: colors.danger },
+  input: {
+    backgroundColor: '#f9fafb', borderWidth: 1, borderColor: colors.border,
+    borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, color: colors.text,
+  },
+  inputFocus: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  inputMulti: { minHeight: 84, textAlignVertical: 'top' },
+  dateInput: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dateText: { fontSize: 15, color: colors.text },
+  datePlaceholder: { fontSize: 15, color: colors.textSoft },
+  pickerBox: { backgroundColor: colors.card, borderRadius: radius.lg, marginTop: 12, ...shadow },
+  pickerDone: { alignSelf: 'flex-end', paddingHorizontal: 18, paddingVertical: 12 },
+  pickerDoneText: { color: colors.primary, fontWeight: '700', fontSize: 16 },
+  button: {
+    backgroundColor: colors.primary, paddingVertical: 16, borderRadius: radius.md,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14,
+  },
+  buttonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
+  buttonSecondary: { backgroundColor: colors.primarySoft, marginTop: 10 },
+  buttonTextSecondary: { color: colors.primary, fontSize: 16, fontWeight: '700' },
 });

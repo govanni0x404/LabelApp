@@ -4,6 +4,7 @@ import { Buffer } from 'buffer';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getLabelById } from '../utils/storage';
+import { colors, radius } from '../theme';
 
 const QR_PREFIX = 'LBLAPP1:';
 const QR_PREFIX_ID = 'LBLAPP2:';
@@ -103,6 +104,7 @@ export default function ScanQrScreen({ navigation }) {
         barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
         onBarcodeScanned={scanned ? undefined : handleScan}
       />
+      <View style={styles.frame} pointerEvents="none" />
 
       <View style={[styles.overlay, { bottom: 18 + insets.bottom }]}>
         <Text style={styles.overlayTitle}>Apunta al QR del diseño</Text>
@@ -126,13 +128,17 @@ export default function ScanQrScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5', padding: 20, justifyContent: 'center' },
-  title: { fontSize: 20, fontWeight: '800', color: '#111827', marginBottom: 10, textAlign: 'center' },
-  text: { fontSize: 14, color: '#374151', textAlign: 'center', marginBottom: 18 },
-  btn: { backgroundColor: '#6366f1', padding: 14, borderRadius: 10, alignItems: 'center' },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  btnSecondary: { backgroundColor: '#e5e7eb', marginTop: 10 },
-  btnTextSecondary: { color: '#111827', fontWeight: '700', fontSize: 15 },
+  container: { flex: 1, backgroundColor: colors.bg, padding: 20, justifyContent: 'center' },
+  title: { fontSize: 20, fontWeight: '800', color: colors.text, marginBottom: 10, textAlign: 'center' },
+  text: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 18 },
+  btn: { backgroundColor: colors.primary, padding: 14, borderRadius: radius.md, alignItems: 'center' },
+  btnText: { color: colors.white, fontWeight: '700', fontSize: 15 },
+  btnSecondary: { backgroundColor: colors.primarySoft, marginTop: 10 },
+  btnTextSecondary: { color: colors.primary, fontWeight: '700', fontSize: 15 },
+  frame: {
+    position: 'absolute', alignSelf: 'center', top: '22%', width: 240, height: 240,
+    borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)', borderRadius: 24,
+  },
 
   cameraContainer: { flex: 1, backgroundColor: '#000' },
   overlay: {
@@ -141,7 +147,7 @@ const styles = StyleSheet.create({
     right: 16,
     bottom: 18,
     backgroundColor: 'rgba(17,24,39,0.75)',
-    borderRadius: 12,
+    borderRadius: radius.lg,
     padding: 14,
   },
   overlayTitle: { color: '#fff', fontWeight: '800', fontSize: 16, marginBottom: 6 },

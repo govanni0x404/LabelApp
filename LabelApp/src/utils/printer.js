@@ -23,7 +23,6 @@ const CMD = {
 };
 
 const DEFAULT_LINE_WIDTH = 32;
-const DEFAULT_SEPARATOR = '-'.repeat(DEFAULT_LINE_WIDTH) + '\n';
 const QR_PREFIX = 'LBLAPP1:';
 const QR_PREFIX_ID = 'LBLAPP2:';
 
@@ -149,9 +148,7 @@ function buildESCPOS(e, opts = {}) {
   const sep = '-'.repeat(lineWidth) + '\n';
   const fields = opts.fields ?? null;
 
-  const items = e.items
-    ? e.items.split(',').map(i => i.trim()).filter(Boolean)
-    : [];
+  const items = String(e.items ?? '').split(',').map(i => i.trim()).filter(Boolean);
 
   const bytes = [];
   const add = (...chunks) => chunks.forEach(chunk => {
@@ -162,10 +159,10 @@ function buildESCPOS(e, opts = {}) {
   add(CMD.INIT);
   add(CMD.ALIGN_CENTER);
   add(CMD.FONT_LARGE, CMD.BOLD_ON);
-  add(`${e.titulo}\n`);
+  add(`${e.titulo ?? ''}\n`);
   add(CMD.FONT_NORMAL, CMD.BOLD_OFF);
   add(CMD.BOLD_ON);
-  add(`${e.nombre}\n`);
+  add(`${e.nombre ?? ''}\n`);
   add(CMD.BOLD_OFF);
   add(sep);
 
@@ -214,29 +211,6 @@ function buildESCPOS(e, opts = {}) {
   return Buffer.from(bytes);
 }
 
-function buildInventoryPreviewText(data) {
-  const title = compactLabel(data?.titulo || 'INVENTARIO');
-  const grupo = compactLabel(data?.grupo);
-  const serial = compactLabel(data?.serial);
-  const descripcion = compactLabel(data?.descripcion);
-  const ubicacion = compactLabel(data?.ubicacion);
-  const cantidad = compactLabel(data?.cantidad);
-  const fecha = compactLabel(data?.fecha);
-  const footer = compactLabel(data?.footer || 'CONTROL INTERNO');
-
-  return [
-    title,
-    `[          ]`,
-    `Grupo: ${grupo}`,
-    `Serie: ${serial}`,
-    `Descripcion: ${descripcion}`,
-    `Ubicacion: ${ubicacion}`,
-    `Cantidad: ${cantidad}`,
-    `Fecha: ${fecha}`,
-    footer,
-  ].filter(Boolean).join('\n');
-}
-
 function buildInventoryESCPOS(data, opts = {}) {
   const lineWidth = Math.max(24, Math.min(32, Number(opts.lineWidth) || 24));
   const boxInnerWidth = 10;
@@ -283,38 +257,6 @@ function buildInventoryESCPOS(data, opts = {}) {
   add(CMD.CUT);
 
   return Buffer.from(bytes);
-}
-
-export function buildPreviewText(e) {
-  const items = e.items
-    ? e.items.split(',').map(i => i.trim()).filter(Boolean)
-    : [];
-
-  let text = '';
-  text += `${e.titulo ?? ''}\n`;
-  text += `${e.nombre ?? ''}\n`;
-  text += DEFAULT_SEPARATOR;
-
-  if (e.descripcion) {
-    text += `${e.descripcion}\n\n`;
-  }
-
-  items.forEach(item => {
-    text += `  * ${item}\n`;
-  });
-  if (items.length) text += '\n';
-
-  text += DEFAULT_SEPARATOR;
-  if (e.precio) text += `Precio:    $${e.precio}\n`;
-  if (e.cantidad) text += `Cantidad:  ${e.cantidad}\n`;
-  text += DEFAULT_SEPARATOR;
-  if (e.fechaCreacion) text += `Creacion:  ${e.fechaCreacion}\n`;
-  if (e.fechaVencimiento) text += `Vencimien: ${e.fechaVencimiento}\n`;
-  return text;
-}
-
-export function buildPrivatePreviewText(data) {
-  return buildInventoryPreviewText(data);
 }
 
 // ─── API pública ──────────────────────────────────────────────────────────────

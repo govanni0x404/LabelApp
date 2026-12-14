@@ -2,7 +2,30 @@ import { useCallback, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, Switch, Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { getSettings, saveSettings } from '../utils/storage';
+import VersionLabel from '../components/VersionLabel';
+import { colors, radius, shadow } from '../theme';
+
+const FIELD_NAMES = {
+  titulo: 'Título',
+  nombre: 'Nombre',
+  descripcion: 'Descripción',
+  items: 'Items',
+  precio: 'Precio',
+  cantidad: 'Cantidad',
+  fechaCreacion: 'Fecha de creación',
+  fechaVencimiento: 'Fecha de vencimiento',
+};
+
+function Section({ icon, title }) {
+  return (
+    <View style={styles.sectionRow}>
+      <Ionicons name={icon} size={18} color={colors.primary} />
+      <Text style={styles.sectionTitle}>{title}</Text>
+    </View>
+  );
+}
 
 const FIELD_ORDER = [
   'titulo',
@@ -79,7 +102,7 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
-      <Text style={styles.sectionTitle}>Impresión</Text>
+      <Section icon="print-outline" title="Impresión" />
       <View style={styles.card}>
         <Text style={styles.label}>Tamaño de papel</Text>
         <View style={styles.row}>
@@ -116,7 +139,7 @@ export default function SettingsScreen() {
         />
       </View>
 
-      <Text style={styles.sectionTitle}>Vencimiento</Text>
+      <Section icon="calendar-outline" title="Vencimiento" />
       <View style={styles.card}>
         <Text style={styles.label}>Auto-calcular vencimiento (días)</Text>
         <TextInput
@@ -129,8 +152,11 @@ export default function SettingsScreen() {
         <Text style={styles.hint}>Si es 0, no se auto-calcula.</Text>
       </View>
 
-      <Text style={styles.sectionTitle}>Campos</Text>
+      <Section icon="list-outline" title="Campos" />
       <View style={styles.card}>
+        <Text style={[styles.hint, { marginTop: 0, marginBottom: 12 }]}>
+          Cambia el nombre que aparece en la etiqueta. Los campos con candado son obligatorios.
+        </Text>
         {FIELD_ORDER.map(key => {
           const f = fields[key] ?? {};
           const required = isRequiredField(key);
@@ -138,7 +164,9 @@ export default function SettingsScreen() {
           return (
             <View key={key} style={styles.fieldRow}>
               <View style={styles.fieldLeft}>
-                <Text style={styles.fieldKey}>{key}</Text>
+                <Text style={styles.fieldKey}>
+                  {FIELD_NAMES[key]}{required ? '  🔒' : ''}
+                </Text>
                 <TextInput
                   style={styles.input}
                   value={String(f.label ?? '')}
@@ -151,6 +179,8 @@ export default function SettingsScreen() {
                   value={enabled}
                   onValueChange={(v) => updateField(key, { enabled: v })}
                   disabled={required}
+                  trackColor={{ true: colors.primary, false: colors.border }}
+                  thumbColor={colors.white}
                 />
               </View>
             </View>
@@ -159,30 +189,43 @@ export default function SettingsScreen() {
       </View>
 
       <TouchableOpacity style={[styles.saveBtn, saving && styles.saveBtnDisabled]} onPress={handleSave} disabled={saving}>
+        <Ionicons name="save-outline" size={18} color={colors.white} />
         <Text style={styles.saveText}>{saving ? 'Guardando…' : 'Guardar configuración'}</Text>
       </TouchableOpacity>
+
+      <VersionLabel style={{ marginTop: 20 }} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '900', color: '#111827', marginBottom: 10, marginTop: 6 },
-  card: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb', padding: 12, marginBottom: 14 },
-  label: { fontSize: 13, fontWeight: '800', color: '#374151', marginBottom: 6 },
-  hint: { fontSize: 12, color: '#6b7280', marginTop: 6 },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#111827' },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, marginTop: 6 },
+  sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, marginBottom: 16, ...shadow },
+  label: { fontSize: 13, fontWeight: '700', color: colors.textMuted, marginBottom: 6 },
+  hint: { fontSize: 12, color: colors.textMuted, marginTop: 6 },
+  input: {
+    backgroundColor: '#f9fafb', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: colors.text,
+  },
   row: { flexDirection: 'row', gap: 10 },
-  pill: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 999, paddingVertical: 10, paddingHorizontal: 14 },
-  pillOn: { backgroundColor: '#eef2ff', borderColor: '#6366f1' },
-  pillText: { fontWeight: '900', color: '#111827' },
-  pillTextOn: { color: '#4f46e5' },
+  pill: {
+    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill,
+    paddingVertical: 10, paddingHorizontal: 18,
+  },
+  pillOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  pillText: { fontWeight: '700', color: colors.text },
+  pillTextOn: { color: colors.primary },
   fieldRow: { flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 12 },
   fieldLeft: { flex: 1 },
-  fieldKey: { fontSize: 12, color: '#6b7280', marginBottom: 6, fontWeight: '800' },
+  fieldKey: { fontSize: 12, color: colors.textMuted, marginBottom: 6, fontWeight: '700' },
   fieldRight: { width: 60, alignItems: 'flex-end' },
-  saveBtn: { backgroundColor: '#111827', padding: 14, borderRadius: 12, alignItems: 'center' },
-  saveBtnDisabled: { backgroundColor: '#6b7280' },
-  saveText: { color: '#fff', fontSize: 15, fontWeight: '900' },
+  saveBtn: {
+    backgroundColor: colors.primary, padding: 15, borderRadius: radius.md, alignItems: 'center',
+    justifyContent: 'center', flexDirection: 'row', gap: 8,
+  },
+  saveBtnDisabled: { backgroundColor: '#a5a8c9' },
+  saveText: { color: colors.white, fontSize: 15, fontWeight: '700' },
 });

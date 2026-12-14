@@ -2,14 +2,23 @@ import { useCallback, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+
 import { getTemplates, deleteTemplate } from '../utils/storage';
+import { colors, radius, shadow } from '../theme';
 
 export default function TemplatesScreen({ navigation }) {
   const [plantillas, setPlantillas] = useState([]);
   const insets = useSafeAreaInsets();
 
   useFocusEffect(useCallback(() => {
-    getTemplates().then(data => setPlantillas([...data].reverse()));
+    let cancelled = false;
+    getTemplates().then(data => {
+      if (!cancelled) setPlantillas([...data].reverse());
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []));
 
   const handleEliminar = (id) => {
@@ -27,58 +36,76 @@ export default function TemplatesScreen({ navigation }) {
   };
 
   const handleUsar = (tpl) => {
-    const data = tpl?.data ?? null;
-    if (!data) {
+    if (!tpl?.data) {
       Alert.alert('Plantilla', 'Esta plantilla no tiene datos.');
       return;
     }
-    navigation.navigate('LabelForm', { prefill: data, templateId: tpl.id });
+    navigation.navigate('LabelForm', { prefill: tpl.data, templateId: tpl.id });
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: 12 + insets.bottom }]}>
-      <Text style={styles.info}>
-        Las plantillas te permiten crear etiquetas nuevas sin reescribir todo. Se guardan desde el formulario con “Guardar como plantilla”.
-      </Text>
-
-      <FlatList
-        data={plantillas}
-        keyExtractor={item => item.id}
-        ListEmptyComponent={<Text style={styles.empty}>No hay plantillas guardadas</Text>}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardBody}>
-              <Text style={styles.cardTitulo}>{item.nombre ?? 'Plantilla'}</Text>
-              <Text style={styles.cardDetalle}>Creada: {String(item.creadoEn ?? '').slice(0, 10)}</Text>
-            </View>
-            <View style={styles.cardActions}>
-              <TouchableOpacity style={styles.btnUsar} onPress={() => handleUsar(item)}>
-                <Text style={styles.btnUsarText}>➕</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.btnEliminar} onPress={() => handleEliminar(item.id)}>
-                <Text style={styles.btnEliminarText}>🗑️</Text>
-              </TouchableOpacity>
-            </View>
+    <FlatList
+      style={styles.container}
+      contentContainerStyle={{ padding: 12, paddingBottom: 16 + insets.bottom }}
+      data={plantillas}
+      keyExtractor={item => item.id}
+      ListHeaderComponent={
+        <View style={styles.info}>
+          <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
+          <Text style={styles.infoText}>
+            Las plantillas te permiten crear etiquetas sin reescribir todo. Se guardan desde el formulario con
+            “Guardar como plantilla”.
+          </Text>
+        </View>
+      }
+      ListEmptyComponent={
+        <View style={styles.emptyBox}>
+          <Ionicons name="albums-outline" size={48} color={colors.textSoft} />
+          <Text style={styles.empty}>No hay plantillas guardadas</Text>
+        </View>
+      }
+      renderItem={({ item }) => (
+        <TouchableOpacity style={styles.card} onPress={() => handleUsar(item)} activeOpacity={0.85}>
+          <View style={styles.cardIcon}>
+            <Ionicons name="star" size={20} color={colors.violet} />
           </View>
-        )}
-      />
-    </View>
+          <View style={styles.cardBody}>
+            <Text style={styles.cardTitulo} numberOfLines={1}>{item.nombre ?? 'Plantilla'}</Text>
+            <Text style={styles.cardDetalle}>Creada: {String(item.creadoEn ?? '').slice(0, 10)}</Text>
+          </View>
+          <TouchableOpacity style={styles.btnUsar} onPress={() => handleUsar(item)}>
+            <Text style={styles.btnUsarText}>Usar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.btnEliminar} onPress={() => handleEliminar(item.id)} accessibilityLabel="Eliminar">
+            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+          </TouchableOpacity>
+        </TouchableOpacity>
+      )}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5', padding: 12 },
-  info: { color: '#4b5563', fontSize: 13, marginBottom: 10, lineHeight: 18 },
-  empty: { textAlign: 'center', color: '#9ca3af', marginTop: 60, fontSize: 15 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10,
-          flexDirection: 'row', alignItems: 'center',
-          shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
+  container: { flex: 1, backgroundColor: colors.bg },
+  info: {
+    flexDirection: 'row', gap: 8, backgroundColor: colors.primarySoft, borderRadius: radius.md,
+    padding: 12, marginBottom: 12,
+  },
+  infoText: { flex: 1, color: colors.primaryDark, fontSize: 13, lineHeight: 18 },
+  emptyBox: { alignItems: 'center', marginTop: 60, gap: 10 },
+  empty: { textAlign: 'center', color: colors.textSoft, fontSize: 15 },
+  card: {
+    backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, marginBottom: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 12, ...shadow,
+  },
+  cardIcon: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: `${colors.violet}1a`,
+    alignItems: 'center', justifyContent: 'center',
+  },
   cardBody: { flex: 1 },
-  cardTitulo: { fontSize: 16, fontWeight: '700', color: '#1f2937' },
-  cardDetalle: { fontSize: 12, color: '#6b7280', marginTop: 4 },
-  cardActions: { flexDirection: 'row', gap: 8 },
-  btnUsar: { padding: 8 },
-  btnUsarText: { fontSize: 20 },
-  btnEliminar: { padding: 8 },
-  btnEliminarText: { fontSize: 20 },
+  cardTitulo: { fontSize: 16, fontWeight: '700', color: colors.text },
+  cardDetalle: { fontSize: 12, color: colors.textMuted, marginTop: 3 },
+  btnUsar: { backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 7, paddingHorizontal: 14 },
+  btnUsarText: { color: colors.white, fontWeight: '700', fontSize: 13 },
+  btnEliminar: { padding: 6 },
 });

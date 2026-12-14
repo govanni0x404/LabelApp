@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, radius } from '../theme';
 
 const CAMPOS = [
   { key: 'titulo', label: 'Encabezado', placeholder: 'INVENTARIO' },
@@ -154,7 +155,7 @@ export default function HiddenInventoryScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.bg,
   },
   content: {
     padding: 16,
@@ -226,12 +227,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flex: 1,
   },
-  previewDate: {
-    marginTop: 6,
-    fontSize: 11,
-    color: '#6b7280',
-    textAlign: 'center',
-  },
   previewFooter: {
     marginTop: 8,
     fontSize: 18,
@@ -261,8 +256,8 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     marginTop: 4,
-    backgroundColor: '#111827',
-    borderRadius: 12,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
     paddingVertical: 15,
     alignItems: 'center',
   },
@@ -273,13 +268,13 @@ const styles = StyleSheet.create({
   },
   secondaryBtn: {
     marginTop: 10,
-    backgroundColor: '#e5e7eb',
-    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.md,
     paddingVertical: 15,
     alignItems: 'center',
   },
   secondaryBtnText: {
-    color: '#111827',
+    color: colors.primary,
     fontSize: 15,
     fontWeight: '700',
   },

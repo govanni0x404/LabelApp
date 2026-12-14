@@ -1,50 +1,47 @@
-# Welcome to your Expo app 👋
+# Label App
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+App móvil (Expo / React Native) para crear, guardar e imprimir etiquetas en impresoras térmicas Bluetooth (ESC/POS, papel de 58 u 80 mm). Cada etiqueta lleva un código QR para volver a abrirla desde la app.
 
-## Get started
+## Funciones
 
-1. Install dependencies
+- **Nueva etiqueta**: título, nombre, descripción, items, precio, cantidad y fechas (con cálculo automático del vencimiento).
+- **Historial**: búsqueda, filtros "Vencidas" / "Por vencer", editar, duplicar, imprimir e impresión rápida.
+- **Plantillas**: guarda un diseño y reutilízalo.
+- **Escanear QR**: abre una etiqueta impresa.
+- **Impresoras Bluetooth**: buscar, conectar y recordar la impresora.
+- **Aviso de vencimiento**: notificación a las 9:00 del día anterior.
+- **Control interno** (oculto): toca 5 veces "¿Qué deseas hacer?" en el inicio para abrir las etiquetas de inventario 50x30.
 
-   ```bash
-   npm install
-   ```
+## Estructura
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+App.js                  Punto de entrada (login + navegación)
+src/
+  navigation/           Rutas de la app
+  screens/              Pantallas
+  components/           Componentes reutilizables (VersionLabel)
+  utils/
+    storage.js          Guardado local (AsyncStorage) + sync opcional con Supabase
+    printer.js          Bluetooth y comandos ESC/POS
+    notifications.js    Avisos de vencimiento
+    dates.js            Funciones de fechas
+    supabase.js         Cliente Supabase (opcional)
+  theme.js              Colores y estilos compartidos
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Desarrollo
 
-## Learn more
+```bash
+npm install
+npx expo run:android      # necesita build nativa (Bluetooth no funciona en Expo Go)
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Build para Play Store:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+eas build -p android --profile production
+```
 
-## Join the community
+## Versión
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+La versión se muestra centrada abajo en el login, el inicio y la configuración. Se toma de `version` en `app.json` (cámbiala también en `package.json`).

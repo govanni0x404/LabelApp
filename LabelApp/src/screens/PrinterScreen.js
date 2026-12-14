@@ -8,6 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'qrcode';
 import { scanPrinters, connectPrinter, printLabel, printInventoryLabel } from '../utils/printer';
 import { getPrinter, savePrinter, getSettings } from '../utils/storage';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, radius, shadow } from '../theme';
+
+// Convierte el texto del campo "Copias" en un número válido (mínimo 1, máximo 99).
+const toCopies = (value) => Math.min(99, Math.max(1, Number(String(value ?? '').replace(/\D+/g, '')) || 1));
 
 export default function PrinterScreen({ navigation, route }) {
   const etiqueta = route.params?.etiqueta ?? null;
@@ -119,7 +124,7 @@ export default function PrinterScreen({ navigation, route }) {
     if (!etiqueta)  { Alert.alert('Sin etiqueta',  'Navega desde el formulario.'); return; }
     setImprimiendo(true);
     try {
-      const n = Math.max(1, Number(String(copies ?? '').replace(/\D+/g, '')) || 1);
+      const n = toCopies(copies);
       if (printMode === 'inventory50') {
         await printInventoryLabel(device, etiqueta, { copies: n });
       } else {
@@ -140,16 +145,21 @@ export default function PrinterScreen({ navigation, route }) {
 
       {/* Estado conexión */}
       <View style={[styles.statusBox, conectado ? styles.statusOn : styles.statusOff]}>
-        <Text style={styles.statusText}>
-          {conectado ? `✅ Conectado: ${conectado.name ?? 'Impresora'}` : '⚪ Sin impresora conectada'}
+        <Ionicons
+          name={conectado ? 'checkmark-circle' : 'ellipse-outline'}
+          size={20}
+          color={conectado ? colors.success : colors.textSoft}
+        />
+        <Text style={styles.statusText} numberOfLines={1}>
+          {conectado ? `Conectado: ${conectado.name ?? 'Impresora'}` : 'Sin impresora conectada'}
         </Text>
       </View>
 
       {/* Botón escanear */}
       <TouchableOpacity style={styles.btnScan} onPress={iniciarScan} disabled={escaneando}>
         {escaneando
-          ? <><ActivityIndicator color="#6366f1" /><Text style={styles.btnScanText}>  Buscando…</Text></>
-          : <Text style={styles.btnScanText}>🔍 Buscar impresoras Bluetooth</Text>
+          ? <><ActivityIndicator color={colors.primary} /><Text style={styles.btnScanText}>Buscando…</Text></>
+          : <><Ionicons name="bluetooth" size={18} color={colors.primary} /><Text style={styles.btnScanText}>Buscar impresoras Bluetooth</Text></>
         }
       </TouchableOpacity>
 
@@ -168,8 +178,16 @@ export default function PrinterScreen({ navigation, route }) {
             style={[styles.device, conectado?.id === item.id && styles.deviceActivo]}
             onPress={() => handleConectar(item)}
           >
-            <Text style={styles.deviceName}>🖨️  {item.name}</Text>
-            <Text style={styles.deviceId}>{item.id}</Text>
+            <Ionicons
+              name="print-outline"
+              size={22}
+              color={conectado?.id === item.id ? colors.primary : colors.textMuted}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.deviceName}>{item.name || 'Dispositivo sin nombre'}</Text>
+              <Text style={styles.deviceId}>{item.id}</Text>
+            </View>
+            {conectado?.id === item.id ? <Ionicons name="checkmark" size={20} color={colors.primary} /> : null}
           </TouchableOpacity>
         )}
       />
@@ -179,7 +197,7 @@ export default function PrinterScreen({ navigation, route }) {
         <>
           <View style={styles.infoEtiqueta}>
             <Text style={styles.infoText}>
-              {printMode === 'inventory50' ? '📄 Vista previa adhesiva 50x30' : '📄 Vista previa'}
+              {printMode === 'inventory50' ? 'Vista previa adhesiva 50x30' : 'Vista previa'}
             </Text>
           </View>
           <View style={styles.previewBox}>
@@ -249,17 +267,18 @@ export default function PrinterScreen({ navigation, route }) {
 
       <View style={styles.copiesRow}>
         <Text style={styles.copiesLabel}>Copias</Text>
-        <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String(Math.max(1, (Number(copies) || 1) - 1)))}>
-          <Text style={styles.copiesBtnText}>−</Text>
+        <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String(Math.max(1, toCopies(copies) - 1)))}>
+          <Ionicons name="remove" size={20} color={colors.text} />
         </TouchableOpacity>
         <TextInput
           style={styles.copiesInput}
           value={String(copies)}
-          onChangeText={t => setCopies(t.replace(/\D+/g, '') || '1')}
+          onChangeText={t => setCopies(t.replace(/\D+/g, '').slice(0, 2))}
+          onBlur={() => setCopies(String(toCopies(copies)))}
           keyboardType="numeric"
         />
-        <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String((Number(copies) || 1) + 1))}>
-          <Text style={styles.copiesBtnText}>+</Text>
+        <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String(Math.min(99, toCopies(copies) + 1)))}>
+          <Ionicons name="add" size={20} color={colors.text} />
         </TouchableOpacity>
       </View>
 
@@ -270,7 +289,7 @@ export default function PrinterScreen({ navigation, route }) {
       >
         {imprimiendo
           ? <ActivityIndicator color="#fff" />
-          : <Text style={styles.btnPrintText}>🖨️  Imprimir etiqueta</Text>
+          : <><Ionicons name="print" size={20} color={colors.white} /><Text style={styles.btnPrintText}>Imprimir etiqueta</Text></>
         }
       </TouchableOpacity>
     </View>
@@ -278,26 +297,26 @@ export default function PrinterScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container:     { flex: 1, backgroundColor: '#f5f5f5', padding: 16 },
-  statusBox:     { padding: 12, borderRadius: 10, marginBottom: 16 },
-  statusOn:      { backgroundColor: '#d1fae5' },
-  statusOff:     { backgroundColor: '#f3f4f6' },
-  statusText:    { fontSize: 14, fontWeight: '600', color: '#1f2937' },
-  btnScan:       { flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
-                   borderWidth: 2, borderColor: '#6366f1', borderRadius: 10,
-                   padding: 14, marginBottom: 16 },
-  btnScanText:   { color: '#6366f1', fontWeight: '600', fontSize: 15 },
+  container:     { flex: 1, backgroundColor: colors.bg, padding: 16 },
+  statusBox:     { padding: 12, borderRadius: radius.md, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1 },
+  statusOn:      { backgroundColor: '#ecfdf5', borderColor: colors.success },
+  statusOff:     { backgroundColor: colors.card, borderColor: colors.border },
+  statusText:    { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
+  btnScan:       { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
+                   backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary,
+                   borderRadius: radius.md, padding: 14, marginBottom: 12 },
+  btnScanText:   { color: colors.primary, fontWeight: '700', fontSize: 15 },
   lista:         { flex: 1 },
-  empty:         { textAlign: 'center', color: '#9ca3af', marginTop: 40, fontSize: 14 },
-  device:        { backgroundColor: '#fff', padding: 14, borderRadius: 10,
-                   marginBottom: 8, borderWidth: 1, borderColor: '#e5e7eb' },
-  deviceActivo:  { borderColor: '#6366f1', backgroundColor: '#eef2ff' },
-  deviceName:    { fontSize: 15, fontWeight: '600', color: '#1f2937' },
-  deviceId:      { fontSize: 11, color: '#9ca3af', marginTop: 2 },
-  infoEtiqueta:  { backgroundColor: '#fef9c3', padding: 10, borderRadius: 8, marginBottom: 12 },
-  infoText:      { fontSize: 13, color: '#713f12' },
-  previewBox:    { backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e5e7eb',
-                   padding: 12, maxHeight: 220, marginBottom: 12 },
+  empty:         { textAlign: 'center', color: colors.textSoft, marginTop: 30, fontSize: 14 },
+  device:        { backgroundColor: colors.card, padding: 14, borderRadius: radius.md, marginBottom: 8,
+                   borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  deviceActivo:  { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  deviceName:    { fontSize: 15, fontWeight: '600', color: colors.text },
+  deviceId:      { fontSize: 11, color: colors.textSoft, marginTop: 2 },
+  infoEtiqueta:  { marginTop: 4, marginBottom: 6 },
+  infoText:      { fontSize: 13, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  previewBox:    { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+                   borderStyle: 'dashed', padding: 12, maxHeight: 220, marginBottom: 12 },
   previewCard:   { gap: 8 },
   previewSecretCard: { gap: 8 },
   previewTitulo: { fontSize: 18, fontWeight: '900', color: '#111827', textAlign: 'center' },
@@ -317,13 +336,12 @@ const styles = StyleSheet.create({
                    alignItems: 'center', justifyContent: 'center' },
   previewQrImg:  { width: 120, height: 120 },
   previewQrFallback: { color: '#9ca3af', fontWeight: '800' },
-  copiesRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 10 },
-  copiesLabel:   { fontWeight: '800', color: '#111827' },
-  copiesBtn:     { backgroundColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  copiesBtnText: { fontSize: 18, fontWeight: '900', color: '#111827' },
-  copiesInput:   { width: 70, textAlign: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb',
-                   borderRadius: 10, paddingVertical: 10, fontWeight: '900', color: '#111827' },
-  btnPrint:      { backgroundColor: '#6366f1', padding: 16, borderRadius: 10, alignItems: 'center' },
-  btnDisabled:   { backgroundColor: '#c7c7c7' },
+  copiesRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 12 },
+  copiesLabel:   { fontWeight: '700', color: colors.text, marginRight: 4 },
+  copiesBtn:     { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    copiesInput:   { width: 64, height: 44, textAlign: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border,
+                   borderRadius: radius.md, fontSize: 16, fontWeight: '800', color: colors.text },
+  btnPrint:      { backgroundColor: colors.primary, padding: 16, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, ...shadow },
+  btnDisabled:   { backgroundColor: '#c7c9d6' },
   btnPrintText:  { color: '#fff', fontSize: 16, fontWeight: '700' },
 });

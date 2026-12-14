@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { getPrinter } from '../utils/storage';
-import { connectPrinter } from '../utils/printer';
+import { connectPrinter, isPrinterConnected, printTestPage } from '../utils/printer';
 import VersionLabel from '../components/VersionLabel';
 import { colors, radius, shadow } from '../theme';
 
@@ -23,9 +23,19 @@ export default function HomeScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const secretTapRef = useRef({ count: 0, timeout: null });
 
+  // Al volver al inicio se revisa si la impresora sigue conectada DE VERDAD (sin reconectar).
   useFocusEffect(useCallback(() => {
-    setPrinterOk(null);
-    getPrinter().then(setPrinter);
+    let cancelled = false;
+    (async () => {
+      const p = await getPrinter();
+      if (cancelled) return;
+      setPrinter(p);
+      const conectada = p?.id ? await isPrinterConnected(p.id) : false;
+      if (!cancelled) setPrinterOk(conectada ? true : null);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []));
 
   useEffect(() => () => {
@@ -39,8 +49,10 @@ export default function HomeScreen({ navigation }) {
     }
     setChecking(true);
     try {
-      await connectPrinter(printer.id);
+      const device = await connectPrinter(printer.id);
       setPrinterOk(true);
+      // Si ya estaba conectada, el botón dice "Probar": imprime la página de prueba
+      if (printerOk === true) await printTestPage(device, printer.name ?? printer.id);
     } catch {
       setPrinterOk(false);
       Alert.alert('Error', 'No se pudo conectar. Asegúrate de que la impresora esté encendida.');
@@ -70,7 +82,7 @@ export default function HomeScreen({ navigation }) {
   const estadoInfo = {
     ok: { icon: 'checkmark-circle', color: colors.success, text: 'Conectada' },
     bad: { icon: 'alert-circle', color: colors.danger, text: 'Sin conexión' },
-    saved: { icon: 'print', color: colors.primary, text: 'Guardada' },
+    saved: { icon: 'print', color: colors.primary, text: 'Sin conectar' },
     none: { icon: 'print-outline', color: colors.textSoft, text: 'No configurada' },
   }[estado];
 
@@ -91,7 +103,12 @@ export default function HomeScreen({ navigation }) {
           <Ionicons name={estadoInfo.icon} size={24} color={estadoInfo.color} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.printerTitle}>Impresora · {estadoInfo.text}</Text>
+          <View style={styles.printerTitleRow}>
+            <Text style={styles.printerTitle}>Impresora</Text>
+            <View style={[styles.estadoPill, { backgroundColor: `${estadoInfo.color}1a` }]}>
+              <Text style={[styles.estadoText, { color: estadoInfo.color }]}>{estadoInfo.text}</Text>
+            </View>
+          </View>
           <Text style={styles.printerText} numberOfLines={1}>
             {printer?.id ? (printer.name ?? printer.id) : 'Toca "Configurar" para elegir una'}
           </Text>
@@ -99,7 +116,7 @@ export default function HomeScreen({ navigation }) {
         <TouchableOpacity style={styles.printerBtn} onPress={handleReconnect} disabled={checking}>
           {checking
             ? <ActivityIndicator size="small" color={colors.primary} />
-            : <Text style={styles.printerBtnText}>{printer?.id ? 'Reconectar' : 'Configurar'}</Text>}
+            : <Text style={styles.printerBtnText}>{!printer?.id ? 'Configurar' : printerOk === true ? 'Probar' : 'Conectar'}</Text>}
         </TouchableOpacity>
       </View>
 
@@ -149,6 +166,9 @@ const styles = StyleSheet.create({
   printerBad: { borderColor: colors.danger, backgroundColor: '#fef2f2' },
   printerIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   printerTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  printerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  estadoPill: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  estadoText: { fontSize: 11, fontWeight: '800' },
   printerText: { marginTop: 2, fontSize: 13, color: colors.textMuted },
   printerBtn: {
     backgroundColor: colors.primarySoft, paddingVertical: 8, paddingHorizontal: 12,

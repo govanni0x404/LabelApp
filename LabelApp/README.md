@@ -8,8 +8,10 @@ App móvil (Expo / React Native) para crear, guardar e imprimir etiquetas en imp
 - **Historial**: búsqueda, filtros "Vencidas" / "Por vencer", editar, duplicar, imprimir e impresión rápida.
 - **Plantillas**: guarda un diseño y reutilízalo.
 - **Escanear QR**: abre una etiqueta impresa.
-- **Impresoras Bluetooth**: buscar, conectar y recordar la impresora.
+- **Impresoras Bluetooth**: buscar, conectar, recordar la impresora e imprimir una página de prueba.
 - **Aviso de vencimiento**: notificación a las 9:00 del día anterior.
+- **Información nutricional** (se activa en Configuración): tabla chilena por 100 g/ml y por porción, sellos "ALTO EN" calculados con los límites del Minsal, ingredientes y alérgenos. Cada parte se puede apagar.
+- **Licencia DataMaule**: el cliente ingresa con su ApiKey y se valida en la intranet (`api/Conexiones`, igual que Integracion_Maquinas_Pos). Sin internet funciona hasta 7 días desde la última validación.
 - **Control interno** (oculto): toca 5 veces "¿Qué deseas hacer?" en el inicio para abrir las etiquetas de inventario 50x30.
 
 ## Estructura
@@ -17,17 +19,31 @@ App móvil (Expo / React Native) para crear, guardar e imprimir etiquetas en imp
 ```
 App.js                  Punto de entrada (login + navegación)
 src/
+  config.js             Conexión a la intranet (URL, id_software, días sin conexión)
   navigation/           Rutas de la app
   screens/              Pantallas
-  components/           Componentes reutilizables (VersionLabel)
+  components/           Componentes reutilizables (versión, formulario y vista nutricional)
   utils/
     storage.js          Guardado local (AsyncStorage) + sync opcional con Supabase
-    printer.js          Bluetooth y comandos ESC/POS
+    printer.js          Conexión Bluetooth y envío a la impresora
+    escpos.js           Diseño de lo que se imprime (etiqueta, inventario, página de prueba)
+    sellosRaster.js     Sellos ALTO EN dibujados como imagen
     notifications.js    Avisos de vencimiento
     dates.js            Funciones de fechas
+    intranet.js         Validación de la ApiKey con la intranet DataMaule
+    nutrition.js        Tabla nutricional y sellos ALTO EN
     supabase.js         Cliente Supabase (opcional)
   theme.js              Colores y estilos compartidos
 ```
+
+## Activar la validación con la intranet
+
+1. Crea LabelApp como software en la intranet de DataMaule y anota su número (id_software).
+2. Escríbelo en `src/config.js` → `INTRANET_ID_SOFTWARE`.
+3. Crea en la intranet la conexión de cada cliente con su ApiKey.
+4. Genera la app de nuevo.
+
+Con `INTRANET_ID_SOFTWARE = 0` la validación está apagada y la app entra con el botón "Ingresar".
 
 ## Desarrollo
 

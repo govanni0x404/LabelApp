@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
   ScrollView, StyleSheet, Alert, ActivityIndicator, KeyboardAvoidingView, Platform
@@ -8,6 +8,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { saveLabel, updateLabel, saveTemplate, updateTemplate, getSettings } from '../utils/storage';
 import { formatDate, parseDateString, addDays } from '../utils/dates';
+import { normalizarNutricion, NUTRICION_VACIA } from '../utils/nutrition';
+import NutritionForm from '../components/NutritionForm';
+import ItemsInput from '../components/ItemsInput';
 import { colors, radius, shadow } from '../theme';
 
 const DateTimePicker = Platform.OS === 'web'
@@ -18,7 +21,7 @@ const CAMPOS = [
   { key: 'titulo',           label: 'Título',                  placeholder: 'Ej: Producto A', required: true },
   { key: 'nombre',           label: 'Nombre',                  placeholder: 'Ej: Leche entera', required: true },
   { key: 'descripcion',      label: 'Descripción',             placeholder: 'Descripción general', multi: true, required: false },
-  { key: 'items',            label: 'Items (separados por ,)', placeholder: 'Ej: Item 1, Item 2', required: false },
+  { key: 'items',            label: 'Items',                   placeholder: 'Ej: Sin gluten', required: false },
   { key: 'precio',           label: 'Precio',                  placeholder: 'Ej: 1990', numeric: true, required: false },
   { key: 'cantidad',         label: 'Cantidad',                placeholder: 'Ej: 10', numeric: true, required: true },
   { key: 'fechaCreacion',    label: 'Fecha de creación',       placeholder: 'DD/MM/AAAA', required: true },
@@ -31,9 +34,19 @@ const EMPTY_FORM = {
 };
 
 // Copia solo los campos del formulario desde una etiqueta/plantilla.
-function pickForm(src, hoy) {
+// nueva = true (plantilla, duplicado o QR): la fecha de creación pasa a ser HOY y el vencimiento
+// se corre manteniendo los mismos días de duración que tenía el original.
+function pickForm(src, hoy, nueva = false) {
   const out = {};
   Object.keys(EMPTY_FORM).forEach(k => { out[k] = String(src?.[k] ?? ''); });
+  out.nutricion = normalizarNutricion(src?.nutricion);
+  if (nueva) {
+    const cre = parseDateString(out.fechaCreacion);
+    const venc = parseDateString(out.fechaVencimiento);
+    const dias = cre && venc ? Math.round((venc - cre) / 86400000) : null;
+    out.fechaCreacion = hoy;
+    out.fechaVencimiento = dias !== null && dias >= 0 ? formatDate(addDays(parseDateString(hoy), dias)) : '';
+  }
   if (!out.fechaCreacion) out.fechaCreacion = hoy;
   return out;
 }
@@ -43,14 +56,13 @@ export default function LabelFormScreen({ navigation, route }) {
   const prefill = route.params?.prefill ?? null;
   const templateId = route.params?.templateId ?? null;
   const hoy = formatDate(new Date());
-  const scrollRef = useRef(null);
   const insets = useSafeAreaInsets();
 
   const volverAlMenu = () => {
     navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
   };
 
-  const [form, setForm] = useState({ ...EMPTY_FORM, fechaCreacion: hoy });
+  const [form, setForm] = useState({ ...EMPTY_FORM, fechaCreacion: hoy, nutricion: NUTRICION_VACIA });
   const [guardando, setGuardando] = useState(false);
   const [dateField, setDateField] = useState(null);
   const [dateValue, setDateValue] = useState(new Date());
@@ -72,7 +84,7 @@ export default function LabelFormScreen({ navigation, route }) {
 
   useEffect(() => {
     if (etiquetaEditar?.id) setForm(pickForm(etiquetaEditar, hoy));
-    else if (prefill) setForm(pickForm(prefill, hoy));
+    else if (prefill) setForm(pickForm(prefill, hoy, true));
   }, [etiquetaEditar, prefill, hoy]);
 
   const update = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
@@ -117,13 +129,6 @@ export default function LabelFormScreen({ navigation, route }) {
     return CAMPOS.filter(c => c.required || settings?.fields?.[c.key]?.enabled !== false);
   }, [settings]);
 
-  // Cuando un campo recibe foco, hace scroll hacia él
-  const handleFocus = (index) => {
-    setTimeout(() => {
-      scrollRef.current?.scrollTo({ y: index * 80, animated: true });
-    }, 300);
-  };
-
   // Revisa los campos obligatorios. Devuelve true si todo está bien.
   const validar = () => {
     if (!form.titulo.trim() || !form.nombre.trim() || !form.cantidad.trim()) {
@@ -159,7 +164,7 @@ export default function LabelFormScreen({ navigation, route }) {
           { text: 'Imprimir', onPress: () => navigation.navigate('Printer', { etiqueta }) },
           { text: 'Menú', style: 'cancel', onPress: volverAlMenu },
         ]);
-        setForm({ ...EMPTY_FORM, fechaCreacion: hoy });
+        setForm({ ...EMPTY_FORM, fechaCreacion: hoy, nutricion: NUTRICION_VACIA });
       }
     } catch {
       Alert.alert('Error', 'No se pudo guardar.');
@@ -204,55 +209,74 @@ export default function LabelFormScreen({ navigation, route }) {
     }
   };
 
+  const visible = (key) => visibleCampos.some(c => c.key === key);
+  const def = (key) => CAMPOS.find(c => c.key === key);
+
+  // Un campo del formulario (texto o fecha). Devuelve null si está desactivado en Configuración.
+  const campo = (key, extraStyle) => {
+    const c = def(key);
+    if (!c || !visible(key)) return null;
+    const isDate = key === 'fechaCreacion' || key === 'fechaVencimiento';
+    return (
+      <View key={key} style={[styles.campo, extraStyle]}>
+        <Text style={styles.label} numberOfLines={1}>
+          {settings?.fields?.[key]?.label ?? c.label}
+          {c.required ? <Text style={styles.required}> *</Text> : null}
+        </Text>
+        {key === 'items' ? (
+          <ItemsInput value={form.items} onChange={v => update('items', v)} placeholder={c.placeholder} />
+        ) : isDate ? (
+          <TouchableOpacity
+            style={[styles.input, styles.dateInput, dateField === key && styles.inputFocus]}
+            onPress={() => openDatePicker(key)}
+            activeOpacity={0.8}
+          >
+            <Text style={form[key] ? styles.dateText : styles.datePlaceholder}>{form[key] || c.placeholder}</Text>
+            <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+          </TouchableOpacity>
+        ) : (
+          <TextInput
+            style={[styles.input, c.multi && styles.inputMulti]}
+            placeholder={c.placeholder}
+            placeholderTextColor={colors.textSoft}
+            value={form[key]}
+            onChangeText={v => update(key, c.numeric ? v.replace(/[^\d.,]/g, '') : v)}
+            keyboardType={c.numeric ? 'numeric' : 'default'}
+            multiline={!!c.multi}
+          />
+        )}
+      </View>
+    );
+  };
+
+  // Dos campos lado a lado (si uno está apagado, el otro usa todo el ancho)
+  const par = (a, b) => {
+    const A = campo(a, styles.half);
+    const B = campo(b, styles.half);
+    if (!A && !B) return null;
+    return <View style={styles.row}>{A}{B}</View>;
+  };
+
+  const hayDetalles = visible('descripcion') || visible('items');
+
   return (
     // KeyboardAvoidingView empuja el contenido hacia arriba cuando aparece el teclado
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: colors.bg }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <ScrollView
-        ref={scrollRef}
         style={styles.container}
-        contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.card}>
-          {visibleCampos.map((c, index) => {
-            const isDate = c.key === 'fechaCreacion' || c.key === 'fechaVencimiento';
-            return (
-              <View key={`${c.key}-${etiquetaEditar?.id ?? 'new'}`} style={styles.campo}>
-                <Text style={styles.label}>
-                  {(settings?.fields?.[c.key]?.label ?? c.label)}
-                  {c.required ? <Text style={styles.required}> *</Text> : null}
-                </Text>
-                {isDate ? (
-                  <TouchableOpacity
-                    style={[styles.input, styles.dateInput, dateField === c.key && styles.inputFocus]}
-                    onPress={() => openDatePicker(c.key)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={form[c.key] ? styles.dateText : styles.datePlaceholder}>
-                      {form[c.key] || c.placeholder}
-                    </Text>
-                    <Ionicons name="calendar-outline" size={20} color={colors.primary} />
-                  </TouchableOpacity>
-                ) : (
-                  <TextInput
-                    style={[styles.input, c.multi && styles.inputMulti]}
-                    placeholder={c.placeholder}
-                    placeholderTextColor={colors.textSoft}
-                    value={form[c.key]}
-                    onChangeText={v => update(c.key, c.numeric ? v.replace(/[^\d.,]/g, '') : v)}
-                    keyboardType={c.numeric ? 'numeric' : 'default'}
-                    multiline={!!c.multi}
-                    onFocus={() => handleFocus(index)}
-                    returnKeyType={index === visibleCampos.length - 1 ? 'done' : 'next'}
-                  />
-                )}
-              </View>
-            );
-          })}
+          <Text style={styles.cardTitle}>Producto</Text>
+          {campo('titulo')}
+          {campo('nombre')}
+          {par('precio', 'cantidad')}
+          {par('fechaCreacion', 'fechaVencimiento')}
         </View>
 
         {dateField && DateTimePicker && (
@@ -272,6 +296,35 @@ export default function LabelFormScreen({ navigation, route }) {
           </View>
         )}
 
+        {hayDetalles && (
+          <View style={[styles.card, { marginTop: 12 }]}>
+            <Text style={styles.cardTitle}>Detalles</Text>
+            {campo('descripcion')}
+            {campo('items')}
+          </View>
+        )}
+
+        {settings?.nutricion?.enabled ? (
+          <NutritionForm
+            value={form.nutricion}
+            cfg={settings.nutricion}
+            onChange={nutricion => setForm(prev => ({ ...prev, nutricion }))}
+          />
+        ) : null}
+      </ScrollView>
+
+      {/* Botones fijos abajo: no hace falta bajar hasta el final para guardar */}
+      <View style={[styles.footer, { paddingBottom: 10 + insets.bottom }]}>
+        <TouchableOpacity
+          style={styles.btnTpl}
+          onPress={handleGuardarPlantilla}
+          disabled={guardando}
+          activeOpacity={0.85}
+          accessibilityLabel="Guardar como plantilla"
+        >
+          <Ionicons name="star-outline" size={20} color={colors.primary} />
+          <Text style={styles.btnTplText}>Plantilla</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.button} onPress={handleGrabar} disabled={guardando} activeOpacity={0.85}>
           {guardando
             ? <ActivityIndicator color={colors.white} />
@@ -282,45 +335,45 @@ export default function LabelFormScreen({ navigation, route }) {
               </>
             )}
         </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.button, styles.buttonSecondary]}
-          onPress={handleGuardarPlantilla}
-          disabled={guardando}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="star-outline" size={20} color={colors.primary} />
-          <Text style={styles.buttonTextSecondary}>Guardar como plantilla</Text>
-        </TouchableOpacity>
-      </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 16 },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, paddingBottom: 4, ...shadow },
-  campo: { marginBottom: 14 },
-  label: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginBottom: 6 },
+  content: { padding: 12, paddingBottom: 24 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, paddingBottom: 4, ...shadow },
+  cardTitle: { fontSize: 13, fontWeight: '800', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
+  row: { flexDirection: 'row', gap: 10 },
+  half: { flex: 1 },
+  campo: { marginBottom: 10 },
+  label: { fontSize: 12, fontWeight: '600', color: colors.textMuted, marginBottom: 4 },
   required: { color: colors.danger },
   input: {
     backgroundColor: '#f9fafb', borderWidth: 1, borderColor: colors.border,
-    borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, color: colors.text,
+    borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.text,
   },
   inputFocus: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  inputMulti: { minHeight: 84, textAlignVertical: 'top' },
+  inputMulti: { minHeight: 60, textAlignVertical: 'top' },
   dateInput: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dateText: { fontSize: 15, color: colors.text },
   datePlaceholder: { fontSize: 15, color: colors.textSoft },
   pickerBox: { backgroundColor: colors.card, borderRadius: radius.lg, marginTop: 12, ...shadow },
   pickerDone: { alignSelf: 'flex-end', paddingHorizontal: 18, paddingVertical: 12 },
   pickerDoneText: { color: colors.primary, fontWeight: '700', fontSize: 16 },
+  footer: {
+    flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingTop: 10, backgroundColor: colors.card,
+    borderTopWidth: 1, borderTopColor: colors.border,
+  },
+  btnTpl: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14,
+    borderRadius: radius.md, backgroundColor: colors.primarySoft,
+  },
+  btnTplText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
   button: {
-    backgroundColor: colors.primary, paddingVertical: 16, borderRadius: radius.md,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14,
+    flex: 1, backgroundColor: colors.primary, paddingVertical: 14, borderRadius: radius.md,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   buttonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
-  buttonSecondary: { backgroundColor: colors.primarySoft, marginTop: 10 },
-  buttonTextSecondary: { color: colors.primary, fontSize: 16, fontWeight: '700' },
 });

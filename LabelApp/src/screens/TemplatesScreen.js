@@ -5,7 +5,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { getTemplates, deleteTemplate } from '../utils/storage';
+import { parseDateString } from '../utils/dates';
 import { colors, radius, shadow } from '../theme';
+
+// "Leche entera · dura 7 días" para mostrar bajo el nombre de la plantilla.
+function detalle(tpl) {
+  const d = tpl?.data ?? {};
+  const cre = parseDateString(d.fechaCreacion);
+  const venc = parseDateString(d.fechaVencimiento);
+  const dias = cre && venc ? Math.round((venc - cre) / 86400000) : null;
+  const partes = [];
+  if (d.nombre) partes.push(String(d.nombre));
+  if (dias !== null && dias >= 0) partes.push(`dura ${dias} día${dias === 1 ? '' : 's'}`);
+  if (d.nutricion?.activa) partes.push('nutricional');
+  return partes.join(' · ');
+}
 
 export default function TemplatesScreen({ navigation }) {
   const [plantillas, setPlantillas] = useState([]);
@@ -53,8 +67,8 @@ export default function TemplatesScreen({ navigation }) {
         <View style={styles.info}>
           <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
           <Text style={styles.infoText}>
-            Las plantillas te permiten crear etiquetas sin reescribir todo. Se guardan desde el formulario con
-            “Guardar como plantilla”.
+            Toca una plantilla para crear una etiqueta nueva con hoy como fecha de creación. Se guardan desde el
+            formulario con “Guardar como plantilla”.
           </Text>
         </View>
       }
@@ -71,7 +85,7 @@ export default function TemplatesScreen({ navigation }) {
           </View>
           <View style={styles.cardBody}>
             <Text style={styles.cardTitulo} numberOfLines={1}>{item.nombre ?? 'Plantilla'}</Text>
-            <Text style={styles.cardDetalle}>Creada: {String(item.creadoEn ?? '').slice(0, 10)}</Text>
+            <Text style={styles.cardDetalle} numberOfLines={1}>{detalle(item) || 'Sin datos'}</Text>
           </View>
           <TouchableOpacity style={styles.btnUsar} onPress={() => handleUsar(item)}>
             <Text style={styles.btnUsarText}>Usar</Text>

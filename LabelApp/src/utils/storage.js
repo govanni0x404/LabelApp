@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { scheduleExpiryNotification, cancelNotification } from './notifications';
+import { NUTRICION_CONFIG_DEFECTO } from './nutrition';
 
 const KEY = 'etiquetas_v1';
 const PRINTER_KEY = 'printer_v1';
@@ -13,6 +14,7 @@ const DEFAULT_SETTINGS = {
   autoExpiryDays: 0,
   defaultCopies: 1,
   printDelayMs: 150,
+  nutricion: NUTRICION_CONFIG_DEFECTO,
   fields: {
     titulo: { label: 'Título', enabled: true, required: true },
     nombre: { label: 'Nombre', enabled: true, required: true },
@@ -222,6 +224,7 @@ export async function getSettings() {
       ...DEFAULT_SETTINGS.fields,
       ...(parsed?.fields ?? {}),
     },
+    nutricion: { ...NUTRICION_CONFIG_DEFECTO, ...(parsed?.nutricion ?? {}) },
   };
   if (merged.paperSize === '80' && (!merged.lineWidth || merged.lineWidth < 40)) merged.lineWidth = 48;
   if (merged.paperSize === '58' && (!merged.lineWidth || merged.lineWidth > 40)) merged.lineWidth = 32;
@@ -239,6 +242,7 @@ export async function saveSettings(settings) {
       ...DEFAULT_SETTINGS.fields,
       ...(settings?.fields ?? {}),
     },
+    nutricion: { ...NUTRICION_CONFIG_DEFECTO, ...(settings?.nutricion ?? {}) },
   };
   await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
   return next;

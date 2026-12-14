@@ -2,7 +2,7 @@
   "expo": {
     "name": "LabelApp",
     "slug": "LabelApp",
-    "version": "1.2.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "labelapp",
@@ -45,7 +45,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/logo.jpeg"
     },
     "plugins": [
@@ -67,7 +67,8 @@
           "color": "#4f46e5"
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {

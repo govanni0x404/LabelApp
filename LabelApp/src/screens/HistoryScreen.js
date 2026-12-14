@@ -1,13 +1,12 @@
 import { useMemo, useState, useCallback } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, TextInput, ActivityIndicator,
+  View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, TextInput,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { getLabels, deleteLabel, getPrinter, getSettings } from '../utils/storage';
-import { connectPrinter, printLabel } from '../utils/printer';
+import { getLabels, deleteLabel, getSettings } from '../utils/storage';
 import { getExpiryStatus } from '../utils/dates';
 import { colors, radius, shadow } from '../theme';
 
@@ -16,12 +15,10 @@ const BADGE = {
   porVencer: { text: 'Por vencer', bg: colors.warningSoft, fg: colors.warning },
 };
 
-function ActionBtn({ icon, label, color = colors.textMuted, onPress, loading, disabled }) {
+function ActionBtn({ icon, label, color = colors.textMuted, onPress }) {
   return (
-    <TouchableOpacity style={styles.action} onPress={onPress} disabled={disabled} accessibilityLabel={label}>
-      {loading
-        ? <ActivityIndicator size="small" color={color} />
-        : <Ionicons name={icon} size={20} color={color} />}
+    <TouchableOpacity style={styles.action} onPress={onPress} accessibilityLabel={label}>
+      <Ionicons name={icon} size={18} color={color} />
       <Text style={[styles.actionText, { color }]}>{label}</Text>
     </TouchableOpacity>
   );
@@ -32,7 +29,6 @@ export default function HistoryScreen({ navigation }) {
   const [q, setQ] = useState('');
   const [soloVencidas, setSoloVencidas] = useState(false);
   const [soloPorVencer, setSoloPorVencer] = useState(false);
-  const [imprimiendoId, setImprimiendoId] = useState(null);
   const [settings, setSettings] = useState(null);
   const insets = useSafeAreaInsets();
 
@@ -62,25 +58,6 @@ export default function HistoryScreen({ navigation }) {
         },
       },
     ]);
-  };
-
-  const handleImprimirRapido = async (item) => {
-    if (imprimiendoId) return;
-    setImprimiendoId(item.id);
-    try {
-      const saved = await getPrinter();
-      if (!saved?.id) {
-        Alert.alert('Sin impresora', 'Primero guarda una impresora en la sección de impresoras.');
-        return;
-      }
-      const device = await connectPrinter(saved.id);
-      await printLabel(device, item, { copies: 1 });
-      Alert.alert('✅ Enviado', 'La etiqueta fue enviada a la impresora.');
-    } catch (e) {
-      Alert.alert('Error al imprimir', e?.message ?? 'No se pudo imprimir.');
-    } finally {
-      setImprimiendoId(null);
-    }
   };
 
   const data = useMemo(() => {
@@ -179,23 +156,17 @@ export default function HistoryScreen({ navigation }) {
               </View>
 
               <View style={styles.actions}>
+                <TouchableOpacity
+                  style={styles.printBtn}
+                  onPress={() => navigation.navigate('Printer', { etiqueta: item })}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="print-outline" size={18} color={colors.white} />
+                  <Text style={styles.printBtnText}>Imprimir</Text>
+                </TouchableOpacity>
                 <ActionBtn
                   icon="create-outline" label="Editar" color={colors.primary}
                   onPress={() => navigation.navigate('LabelForm', { etiqueta: item })}
-                />
-                <ActionBtn
-                  icon="copy-outline" label="Duplicar"
-                  onPress={() => navigation.navigate('LabelForm', { prefill: item })}
-                />
-                <ActionBtn
-                  icon="print-outline" label="Imprimir" color={colors.sky}
-                  onPress={() => navigation.navigate('Printer', { etiqueta: item })}
-                />
-                <ActionBtn
-                  icon="flash-outline" label="Rápido" color={colors.amber}
-                  onPress={() => handleImprimirRapido(item)}
-                  loading={imprimiendoId === item.id}
-                  disabled={Boolean(imprimiendoId)}
                 />
                 <ActionBtn
                   icon="trash-outline" label="Borrar" color={colors.danger}
@@ -238,9 +209,17 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   cardDetalle: { fontSize: 12, color: colors.textMuted },
   actions: {
-    flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, paddingTop: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 10,
     borderTopWidth: 1, borderTopColor: '#f1f2f6',
   },
-  action: { alignItems: 'center', minWidth: 52, paddingVertical: 2 },
-  actionText: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+  printBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 9,
+  },
+  printBtnText: { color: colors.white, fontWeight: '700', fontSize: 14 },
+  action: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 9,
+    borderRadius: radius.md, backgroundColor: '#f5f6fa',
+  },
+  actionText: { fontSize: 13, fontWeight: '700' },
 });

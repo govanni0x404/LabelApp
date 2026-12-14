@@ -6,9 +6,10 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'qrcode';
-import { scanPrinters, connectPrinter, printLabel, printInventoryLabel } from '../utils/printer';
+import { scanPrinters, connectPrinter, printLabel, printInventoryLabel, printTestPage } from '../utils/printer';
 import { getPrinter, savePrinter, getSettings } from '../utils/storage';
 import { Ionicons } from '@expo/vector-icons';
+import NutritionPreview from '../components/NutritionPreview';
 import { colors, radius, shadow } from '../theme';
 
 // Convierte el texto del campo "Copias" en un número válido (mínimo 1, máximo 99).
@@ -26,6 +27,7 @@ export default function PrinterScreen({ navigation, route }) {
   const [qrUri,        setQrUri]        = useState(null);
   const [settings,     setSettings]     = useState(null);
   const [copies,       setCopies]       = useState('1');
+  const [probando,     setProbando]     = useState(false);
 
   const volverAlMenu = () => {
     navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
@@ -140,6 +142,18 @@ export default function PrinterScreen({ navigation, route }) {
     }
   };
 
+  const handleProbar = async () => {
+    if (!conectado || probando) return;
+    setProbando(true);
+    try {
+      await printTestPage(conectado, conectado.name ?? conectado.id);
+    } catch (e) {
+      Alert.alert('Error al imprimir', e?.message ?? 'No se pudo imprimir la prueba.');
+    } finally {
+      setProbando(false);
+    }
+  };
+
   return (
     <View style={[styles.container, { paddingBottom: 16 + insets.bottom }]}>
 
@@ -153,6 +167,13 @@ export default function PrinterScreen({ navigation, route }) {
         <Text style={styles.statusText} numberOfLines={1}>
           {conectado ? `Conectado: ${conectado.name ?? 'Impresora'}` : 'Sin impresora conectada'}
         </Text>
+        {conectado && etiqueta ? (
+          <TouchableOpacity style={styles.btnProbar} onPress={handleProbar} disabled={probando}>
+            {probando
+              ? <ActivityIndicator size="small" color={colors.success} />
+              : <Text style={styles.btnProbarText}>Probar</Text>}
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Botón escanear */}
@@ -237,6 +258,8 @@ export default function PrinterScreen({ navigation, route }) {
                     </View>
                   ) : null}
 
+                  <NutritionPreview nutricion={etiqueta.nutricion} cfg={settings?.nutricion} />
+
                   {(((settings?.fields?.precio?.enabled !== false) && etiqueta.precio) || ((settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad)) ? (
                     <View style={styles.previewRow}>
                       {(settings?.fields?.precio?.enabled !== false) && etiqueta.precio
@@ -265,33 +288,48 @@ export default function PrinterScreen({ navigation, route }) {
         </>
       )}
 
-      <View style={styles.copiesRow}>
-        <Text style={styles.copiesLabel}>Copias</Text>
-        <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String(Math.max(1, toCopies(copies) - 1)))}>
-          <Ionicons name="remove" size={20} color={colors.text} />
-        </TouchableOpacity>
-        <TextInput
-          style={styles.copiesInput}
-          value={String(copies)}
-          onChangeText={t => setCopies(t.replace(/\D+/g, '').slice(0, 2))}
-          onBlur={() => setCopies(String(toCopies(copies)))}
-          keyboardType="numeric"
-        />
-        <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String(Math.min(99, toCopies(copies) + 1)))}>
-          <Ionicons name="add" size={20} color={colors.text} />
-        </TouchableOpacity>
-      </View>
+      {etiqueta ? (
+        <>
+          <View style={styles.copiesRow}>
+            <Text style={styles.copiesLabel}>Copias</Text>
+            <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String(Math.max(1, toCopies(copies) - 1)))}>
+              <Ionicons name="remove" size={20} color={colors.text} />
+            </TouchableOpacity>
+            <TextInput
+              style={styles.copiesInput}
+              value={String(copies)}
+              onChangeText={t => setCopies(t.replace(/\D+/g, '').slice(0, 2))}
+              onBlur={() => setCopies(String(toCopies(copies)))}
+              keyboardType="numeric"
+            />
+            <TouchableOpacity style={styles.copiesBtn} onPress={() => setCopies(String(Math.min(99, toCopies(copies) + 1)))}>
+              <Ionicons name="add" size={20} color={colors.text} />
+            </TouchableOpacity>
+          </View>
 
-      <TouchableOpacity
-        style={[styles.btnPrint, (!conectado || imprimiendo) && styles.btnDisabled]}
-        onPress={handleImprimir}
-        disabled={!conectado || imprimiendo}
-      >
-        {imprimiendo
-          ? <ActivityIndicator color="#fff" />
-          : <><Ionicons name="print" size={20} color={colors.white} /><Text style={styles.btnPrintText}>Imprimir etiqueta</Text></>
-        }
-      </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.btnPrint, (!conectado || imprimiendo) && styles.btnDisabled]}
+            onPress={handleImprimir}
+            disabled={!conectado || imprimiendo}
+          >
+            {imprimiendo
+              ? <ActivityIndicator color="#fff" />
+              : <><Ionicons name="print" size={20} color={colors.white} /><Text style={styles.btnPrintText}>Imprimir etiqueta</Text></>
+            }
+          </TouchableOpacity>
+        </>
+      ) : (
+        <TouchableOpacity
+          style={[styles.btnPrint, (!conectado || probando) && styles.btnDisabled]}
+          onPress={handleProbar}
+          disabled={!conectado || probando}
+        >
+          {probando
+            ? <ActivityIndicator color="#fff" />
+            : <><Ionicons name="document-text-outline" size={20} color={colors.white} /><Text style={styles.btnPrintText}>Imprimir página de prueba</Text></>
+          }
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -301,6 +339,9 @@ const styles = StyleSheet.create({
   statusBox:     { padding: 12, borderRadius: radius.md, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1 },
   statusOn:      { backgroundColor: '#ecfdf5', borderColor: colors.success },
   statusOff:     { backgroundColor: colors.card, borderColor: colors.border },
+  btnProbar:     { backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 6,
+                   borderWidth: 1, borderColor: colors.success, minWidth: 70, alignItems: 'center' },
+  btnProbarText: { color: colors.success, fontWeight: '700', fontSize: 13 },
   statusText:    { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
   btnScan:       { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
                    backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary,
@@ -316,7 +357,7 @@ const styles = StyleSheet.create({
   infoEtiqueta:  { marginTop: 4, marginBottom: 6 },
   infoText:      { fontSize: 13, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
   previewBox:    { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
-                   borderStyle: 'dashed', padding: 12, maxHeight: 220, marginBottom: 12 },
+                   borderStyle: 'dashed', padding: 12, maxHeight: 300, marginBottom: 12 },
   previewCard:   { gap: 8 },
   previewSecretCard: { gap: 8 },
   previewTitulo: { fontSize: 18, fontWeight: '900', color: '#111827', textAlign: 'center' },

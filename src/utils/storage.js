@@ -400,3 +400,78 @@ export async function syncFromSupabase() {
 
   return { labels: labelsAdded, templates: templatesAdded };
 }
+
+// ─── Papelera ─────────────────────────────────────────────────────────────────
+
+const masRecientes = (a, b) => String(b.eliminadoEn ?? '').localeCompare(String(a.eliminadoEn ?? ''));
+
+/** Lo borrado, lo más reciente primero: { etiquetas, plantillas }. */
+export async function getPapelera() {
+  const [labels, templates] = await Promise.all([getLabelsRaw(), getTemplatesRaw()]);
+  return {
+    etiquetas: labels.filter(l => l.vigente === false).sort(masRecientes),
+    plantillas: templates.filter(t => t.vigente === false).sort(masRecientes),
+  };
+}
+
+export const restaurarEtiqueta = (id) => updateLabel(id, { vigente: true });
+export const restaurarPlantilla = (id) => updateTemplate(id, { vigente: true });
+
+async function borrarRemoto(tabla, id) {
+  const userId = await getSupabaseUserId();
+  if (!userId) return;
+  try {
+    await supabase.from(tabla).delete().eq('id', String(id)).eq('user_id', userId);
+  } catch {}
+}
+
+/** Borra para siempre una etiqueta que ya está en la papelera. */
+export async function borrarEtiquetaDefinitivo(id) {
+  const current = await getLabelRaw(id);
+  if (!current || current.vigente !== false) return;
+  await AsyncStorage.removeItem(claveEtiqueta(id));
+  await borrarRemoto('labels', id);
+}
+
+/** Borra para siempre una plantilla que ya está en la papelera. */
+export async function borrarPlantillaDefinitivo(id) {
+  const templates = await getTemplatesRaw();
+  await AsyncStorage.setItem(TEMPLATES_KEY, JSON.stringify(templates.filter(t => t.id !== id || t.vigente !== false)));
+  await borrarRemoto('templates', id);
+}
+
+// ─── Respaldo (el archivo se arma y se lee en respaldo.js) ────────────────────
+
+export async function datosParaRespaldo() {
+  const [etiquetas, plantillas, configuracion] = await Promise.all([getLabelsRaw(), getTemplatesRaw(), getSettings()]);
+  return { etiquetas: etiquetas.map(({ notifId, ...l }) => l), plantillas, configuracion };
+}
+
+/**
+ * Agrega lo que no exista en este teléfono. La configuración solo se usa si aquí nunca se guardó una.
+ * Devuelve { etiquetas, plantillas, configuracion } con lo que se agregó.
+ */
+export async function agregarDesdeRespaldo({ etiquetas = [], plantillas = [], configuracion = null }) {
+  const vistas = new Set((await getLabelsRaw()).map(l => l.id));
+  const nuevas = etiquetas.filter(l => !vistas.has(l.id) && vistas.add(l.id));
+  // Primero se guarda todo junto (o todo o nada) y después se programan los avisos
+  if (nuevas.length) {
+    await AsyncStorage.multiSet(nuevas.map(l => [claveEtiqueta(l.id), JSON.stringify({ ...l, notifId: null })]));
+  }
+
+  const actuales = await getTemplatesRaw();
+  const idsPlantillas = new Set(actuales.map(t => t.id));
+  const nuevasPlantillas = plantillas.filter(t => !idsPlantillas.has(t.id) && idsPlantillas.add(t.id));
+  if (nuevasPlantillas.length) {
+    await AsyncStorage.setItem(TEMPLATES_KEY, JSON.stringify([...actuales, ...nuevasPlantillas]));
+  }
+
+  const usarConfig = Boolean(configuracion) && !(await AsyncStorage.getItem(SETTINGS_KEY));
+  if (usarConfig) await saveSettings(configuracion);
+
+  for (const l of nuevas) {
+    const notifId = l.vigente !== false ? await scheduleExpiryNotification(l) : null;
+    if (notifId) await guardarEtiqueta({ ...l, notifId });
+  }
+  return { etiquetas: nuevas.length, plantillas: nuevasPlantillas.length, configuracion: usarConfig };
+}

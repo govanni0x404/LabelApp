@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getSettings, saveSettings } from '../utils/storage';
 import useConfirmarSalida from '../utils/useConfirmarSalida';
+import BackupSection from '../components/BackupSection';
 import VersionLabel from '../components/VersionLabel';
 import { validacionActiva, getLicencia, borrarLicencia } from '../utils/intranet';
 import { colors, radius, shadow } from '../theme';
@@ -295,6 +296,19 @@ export default function SettingsScreen({ navigation }) {
               </View>
             );
           })}
+        </Section>
+
+        <Section
+          id="respaldo" icon="cloud-upload-outline" title="Respaldo" {...acordeon}
+          resumen="Guarda o recupera tus etiquetas"
+        >
+          <BackupSection
+            onCargado={async (r) => {
+              if (!r.configuracion) return;
+              setSettings(await getSettings());
+              setTocado(false);
+            }}
+          />
         </Section>
 
         {validacionActiva() && (

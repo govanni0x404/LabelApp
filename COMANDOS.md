@@ -35,8 +35,11 @@ adb devices
 ## 5. Instalar y abrir la app en el teléfono
 
 ```bash
-npx expo run:android
+npx expo run:android --app-id com.data.labelapp.dev
 ```
+
+Esta es la app **de prueba** (`com.data.labelapp.dev`): se instala al lado de la oficial y tiene sus propios
+datos, así que no verás ahí las etiquetas de la app de Play Store.
 
 La primera vez demora varios minutos. No sirve Expo Go, porque no trae Bluetooth.
 
@@ -58,11 +61,23 @@ npx expo install --check
 
 ## 8. Si la compilación falla por algo raro
 
-Vuelve a crear la carpeta `android/` (se genera sola, no tiene código tuyo):
+Vuelve a crear la carpeta `android/`:
 
 ```bash
 npx expo prebuild --clean -p android
-npx expo run:android
+```
+
+**Importante:** eso borra un ajuste hecho a mano. Abre `android/app/build.gradle`, busca `buildTypes` → `debug`
+y agrega de nuevo esta línea (sin ella, la app de prueba choca con la oficial):
+
+```
+applicationIdSuffix ".dev"
+```
+
+Después:
+
+```bash
+npx expo run:android --app-id com.data.labelapp.dev
 ```
 
 Si sigue fallando, reinstala las librerías:

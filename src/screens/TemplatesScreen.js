@@ -38,7 +38,7 @@ export default function TemplatesScreen({ navigation }) {
   }, []));
 
   const handleEliminar = (id) => {
-    Alert.alert('Eliminar', 'Se quitará de la lista, pero quedará guardada como no vigente. ¿Continuar?', [
+    Alert.alert('Eliminar', 'Se moverá a la papelera. Desde ahí la puedes recuperar. ¿Continuar?', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Eliminar',

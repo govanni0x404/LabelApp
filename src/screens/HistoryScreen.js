@@ -50,7 +50,7 @@ export default function HistoryScreen({ navigation }) {
   }, []));
 
   const handleEliminar = (id) => {
-    Alert.alert('Eliminar', 'Se quitará del historial, pero seguirá existiendo para leerla desde el QR. ¿Continuar?', [
+    Alert.alert('Eliminar', 'Se moverá a la papelera. Desde ahí la puedes recuperar. ¿Continuar?', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Eliminar',
@@ -171,9 +171,15 @@ export default function HistoryScreen({ navigation }) {
                   <Ionicons name="print-outline" size={18} color={colors.white} />
                   <Text style={styles.printBtnText}>Imprimir</Text>
                 </TouchableOpacity>
+              </View>
+              <View style={styles.actionsRow}>
                 <ActionBtn
                   icon="create-outline" label="Editar" color={colors.primary}
                   onPress={() => navigation.navigate('LabelForm', { etiqueta: item })}
+                />
+                <ActionBtn
+                  icon="copy-outline" label="Duplicar" color={colors.violet}
+                  onPress={() => navigation.navigate('LabelForm', { prefill: item })}
                 />
                 <ActionBtn
                   icon="trash-outline" label="Borrar" color={colors.danger}
@@ -219,13 +225,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 10,
     borderTopWidth: 1, borderTopColor: '#f1f2f6',
   },
+  actionsRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   printBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 9,
   },
   printBtnText: { color: colors.white, fontWeight: '700', fontSize: 14 },
   action: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 9,
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 9,
     borderRadius: radius.md, backgroundColor: '#f5f6fa',
   },
   actionText: { fontSize: 13, fontWeight: '700' },

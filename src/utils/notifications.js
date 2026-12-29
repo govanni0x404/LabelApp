@@ -72,3 +72,27 @@ export async function cancelNotification(notificationId) {
     await Notifications.cancelScheduledNotificationAsync(notificationId);
   } catch {}
 }
+
+/**
+ * Llama a abrir(labelId) cuando el usuario toca un aviso, también si la app estaba cerrada.
+ * Devuelve la función para dejar de escuchar.
+ */
+export function escucharAvisos(abrir) {
+  if (!Notifications) return () => {};
+  const atender = (respuesta) => {
+    const id = respuesta?.notification?.request?.content?.data?.labelId;
+    // Se marca como atendido para que no se abra otra vez
+    try {
+      Notifications.clearLastNotificationResponse();
+    } catch {}
+    if (id) abrir(String(id));
+  };
+  try {
+    const pendiente = Notifications.getLastNotificationResponse();
+    if (pendiente) atender(pendiente);
+    const sub = Notifications.addNotificationResponseReceivedListener(atender);
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}

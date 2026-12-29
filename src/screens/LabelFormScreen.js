@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { saveLabel, updateLabel, saveTemplate, updateTemplate, getSettings } from '../utils/storage';
 import { formatDate, parseDateString, addDays } from '../utils/dates';
 import { normalizarNutricion, valoresInvalidos, NUTRICION_VACIA } from '../utils/nutrition';
+import useConfirmarSalida from '../utils/useConfirmarSalida';
 import NutritionForm from '../components/NutritionForm';
 import ItemsInput from '../components/ItemsInput';
 import { colors, radius, shadow } from '../theme';
@@ -51,18 +52,21 @@ function pickForm(src, hoy, nueva = false) {
   return out;
 }
 
+const formVacio = () => ({ ...EMPTY_FORM, fechaCreacion: formatDate(new Date()), nutricion: NUTRICION_VACIA });
+
 export default function LabelFormScreen({ navigation, route }) {
   const etiquetaEditar = route.params?.etiqueta ?? null;
   const prefill = route.params?.prefill ?? null;
   const templateId = route.params?.templateId ?? null;
-  const hoy = formatDate(new Date());
   const insets = useSafeAreaInsets();
 
   const volverAlMenu = () => {
     navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
   };
 
-  const [form, setForm] = useState({ ...EMPTY_FORM, fechaCreacion: hoy, nutricion: NUTRICION_VACIA });
+  const [form, setForm] = useState(formVacio);
+  const [tocado, setTocado] = useState(false); // ¿hay cambios sin guardar?
+  useConfirmarSalida(tocado);
   const [guardando, setGuardando] = useState(false);
   const [dateField, setDateField] = useState(null);
   const [dateValue, setDateValue] = useState(new Date());
@@ -82,12 +86,18 @@ export default function LabelFormScreen({ navigation, route }) {
     };
   }, []));
 
+  // Solo al abrir otra etiqueta o plantilla. No depende de la fecha de hoy: antes, al pasar
+  // la medianoche, se volvía a cargar el original y se perdía lo escrito.
   useEffect(() => {
+    const hoy = formatDate(new Date());
     if (etiquetaEditar?.id) setForm(pickForm(etiquetaEditar, hoy));
     else if (prefill) setForm(pickForm(prefill, hoy, true));
-  }, [etiquetaEditar, prefill, hoy]);
+  }, [etiquetaEditar, prefill]);
 
-  const update = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
+  const update = (key, val) => {
+    setTocado(true);
+    setForm(prev => ({ ...prev, [key]: val }));
+  };
 
   const openDatePicker = (key) => {
     const current = parseDateString(form[key]) ?? new Date();
@@ -122,7 +132,7 @@ export default function LabelFormScreen({ navigation, route }) {
     if (!cre) return;
     const venc = parseDateString(form.fechaVencimiento);
     if (venc) return;
-    update('fechaVencimiento', formatDate(addDays(cre, days)));
+    setForm(prev => ({ ...prev, fechaVencimiento: formatDate(addDays(cre, days)) }));
   }, [settings?.autoExpiryDays, form.fechaCreacion, form.fechaVencimiento]);
 
   const visibleCampos = useMemo(() => {
@@ -161,17 +171,19 @@ export default function LabelFormScreen({ navigation, route }) {
     try {
       if (etiquetaEditar?.id) {
         const etiqueta = await updateLabel(etiquetaEditar.id, { ...form, vigente: true }); // si estaba borrada, vuelve al historial
+        setTocado(false);
         Alert.alert('✅ Actualizado', '¿Deseas imprimir ahora?', [
           { text: 'Imprimir', onPress: () => navigation.navigate('Printer', { etiqueta }) },
           { text: 'Volver', style: 'cancel', onPress: () => navigation.goBack() },
         ]);
       } else {
         const etiqueta = await saveLabel(form);
+        setTocado(false);
         Alert.alert('✅ Guardado', '¿Deseas imprimir ahora?', [
           { text: 'Imprimir', onPress: () => navigation.navigate('Printer', { etiqueta }) },
           { text: 'Menú', style: 'cancel', onPress: volverAlMenu },
         ]);
-        setForm({ ...EMPTY_FORM, fechaCreacion: hoy, nutricion: NUTRICION_VACIA });
+        setForm(formVacio());
       }
     } catch {
       Alert.alert('Error', 'No se pudo guardar.');
@@ -190,6 +202,7 @@ export default function LabelFormScreen({ navigation, route }) {
           { text: 'Reemplazar', onPress: async () => {
               try {
                 await updateTemplate(templateId, { nombre, data });
+                setTocado(false);
                 Alert.alert('✅ Plantilla actualizada', 'La plantilla se reemplazó correctamente.');
               } catch {
                 Alert.alert('Error', 'No se pudo actualizar la plantilla.');
@@ -199,6 +212,7 @@ export default function LabelFormScreen({ navigation, route }) {
           { text: 'Crear nueva', onPress: async () => {
               try {
                 await saveTemplate({ nombre, data });
+                setTocado(false);
                 Alert.alert('✅ Plantilla guardada', 'Se creó una nueva plantilla.');
               } catch {
                 Alert.alert('Error', 'No se pudo guardar la plantilla.');
@@ -210,6 +224,7 @@ export default function LabelFormScreen({ navigation, route }) {
         return;
       }
       await saveTemplate({ nombre, data });
+      setTocado(false);
       Alert.alert('✅ Plantilla guardada', 'La plantilla se guardó correctamente.');
     } catch {
       Alert.alert('Error', 'No se pudo guardar la plantilla.');
@@ -315,7 +330,7 @@ export default function LabelFormScreen({ navigation, route }) {
           <NutritionForm
             value={form.nutricion}
             cfg={settings.nutricion}
-            onChange={nutricion => setForm(prev => ({ ...prev, nutricion }))}
+            onChange={nutricion => update('nutricion', nutricion)}
           />
         ) : null}
       </ScrollView>

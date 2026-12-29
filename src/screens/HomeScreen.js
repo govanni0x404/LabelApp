@@ -33,8 +33,15 @@ export default function HomeScreen({ navigation }) {
       const conectada = p?.id ? await isPrinterConnected(p.id) : false;
       if (!cancelled) setPrinterOk(conectada ? true : null);
     })();
+    // Si se apaga estando en el inicio, el estado también se actualiza
+    const timer = setInterval(async () => {
+      const p = await getPrinter();
+      const conectada = p?.id ? await isPrinterConnected(p.id) : false;
+      if (!cancelled && !conectada) setPrinterOk(prev => (prev === true ? null : prev));
+    }, 4000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, []));
 

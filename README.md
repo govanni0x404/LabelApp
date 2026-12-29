@@ -34,6 +34,7 @@ src/
     nutrition.js        Tabla nutricional y sellos ALTO EN
     supabase.js         Cliente Supabase (opcional)
   theme.js              Colores y estilos compartidos
+tests/                  Pruebas automáticas (npm test)
 ```
 
 ## Activar la validación con la intranet
@@ -49,6 +50,7 @@ Con `INTRANET_ID_SOFTWARE = 0` la validación está apagada y la app entra con e
 
 ```bash
 npm install
+npm test                  # pruebas automáticas (sin teléfono)
 npx expo run:android      # necesita build nativa (Bluetooth no funciona en Expo Go)
 ```
 

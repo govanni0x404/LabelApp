@@ -2,7 +2,7 @@
   "expo": {
     "name": "LabelApp",
     "slug": "LabelApp",
-    "version": "1.4.2",
+    "version": "1.4.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "labelapp",

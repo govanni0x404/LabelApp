@@ -1,6 +1,7 @@
 // Conexión Bluetooth con la impresora y envío de lo que se imprime.
 // El diseño de cada impresión está en escpos.js.
 
+import { Buffer } from 'buffer';
 import RNBluetoothClassic from 'react-native-bluetooth-classic';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { getSettings, savePrinter } from './storage';
@@ -70,7 +71,7 @@ export async function scanPrinters(onUpdate) {
  * Sirve para mostrar el estado real en el inicio.
  */
 export async function isPrinterConnected(deviceId) {
-  if (!deviceId || Platform.OS !== 'android') return false;
+  if (!deviceId || Platform.OS === 'web') return false;
   try {
     return Boolean(await RNBluetoothClassic.isDeviceConnected(deviceId));
   } catch {
@@ -112,24 +113,40 @@ export async function connectPrinter(deviceId) {
   return device;
 }
 
-/** Escribe los bytes; si la conexión se cayó, reconecta una vez y reintenta. */
+// "Reiniciar" (ESC @): no imprime nada. Sirve para saber si la conexión responde.
+const SALUDO = Buffer.from([0x1b, 0x40]);
+
+/**
+ * Escribe los bytes. ANTES de empezar comprueba la conexión y, si se cayó, reconecta.
+ * Si se corta a la mitad NO se reintenta: saldría una etiqueta a medias y otra completa.
+ */
 async function escribir(device, data) {
+  let dev = device;
   try {
-    await device.write(data);
-    return device;
+    await dev.write(SALUDO);
   } catch (e) {
     const id = device?.address ?? device?.id;
     if (!id) throw e;
-    const nuevo = await connectPrinter(id);
-    await nuevo.write(data);
-    return nuevo;
+    // Se cierra la conexión muerta para no volver a usarla
+    try {
+      await RNBluetoothClassic.disconnectFromDevice(id);
+    } catch {}
+    dev = await connectPrinter(id);
   }
+  await dev.write(data);
+  return dev;
 }
 
 async function imprimirCopias(device, data, copies, delayMs) {
   let dev = device;
   for (let i = 0; i < copies; i++) {
-    dev = await escribir(dev, data);
+    try {
+      dev = await escribir(dev, data);
+    } catch {
+      throw new Error(copies > 1
+        ? `Se cortó la conexión con la impresora. Copias enviadas completas: ${i} de ${copies}. Revisa el papel antes de imprimir las que faltan.`
+        : 'Se cortó la conexión con la impresora. Revisa el papel antes de imprimir de nuevo.');
+    }
     if (delayMs && i < copies - 1) await new Promise(r => setTimeout(r, delayMs));
   }
   return true;

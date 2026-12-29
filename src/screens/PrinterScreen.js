@@ -6,7 +6,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'qrcode';
-import { scanPrinters, connectPrinter, printLabel, printInventoryLabel, printTestPage } from '../utils/printer';
+import { scanPrinters, connectPrinter, isPrinterConnected, printLabel, printInventoryLabel, printTestPage } from '../utils/printer';
 import { getPrinter, savePrinter, getSettings } from '../utils/storage';
 import { formatPrecio } from '../utils/escpos';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +29,10 @@ export default function PrinterScreen({ navigation, route }) {
   const [settings,     setSettings]     = useState(null);
   const [copies,       setCopies]       = useState('1');
   const [probando,     setProbando]     = useState(false);
+
+  const [guardada,     setGuardada]     = useState(null);
+  const [conectando,   setConectando]   = useState(false);
+  const ocupada = imprimiendo || probando;
 
   const volverAlMenu = () => {
     navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
@@ -68,24 +72,50 @@ export default function PrinterScreen({ navigation, route }) {
     };
   }, []));
 
+  // Conecta con la última impresora usada. Devuelve true si quedó conectada.
+  const conectarGuardada = useCallback(async () => {
+    const saved = await getPrinter();
+    setGuardada(saved?.id ? saved : null);
+    if (!saved?.id) return false;
+    setConectando(true);
+    try {
+      const dev = await connectPrinter(saved.id);
+      setConectado({ ...dev, id: saved.id, name: saved.name ?? dev?.name });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setConectando(false);
+    }
+  }, []);
+
+  // Al abrir la pantalla se intenta conectar una vez.
+  useEffect(() => {
+    conectarGuardada();
+  }, [conectarGuardada]);
+
+  // Mientras la pantalla está abierta, cada 4 segundos se revisa si la impresora sigue conectada.
+  const conectadoId = conectado?.id ?? null;
   useFocusEffect(useCallback(() => {
+    if (!conectadoId || ocupada) return undefined;
     let cancelled = false;
-
-    (async () => {
-      if (conectado) return;
-      const saved = await getPrinter();
-      if (!saved?.id) return;
-      try {
-        const dev = await connectPrinter(saved.id);
-        if (cancelled) return;
-        setConectado({ ...dev, id: saved.id, name: saved.name ?? dev?.name });
-      } catch {}
-    })();
-
+    const revisar = async () => {
+      const sigue = await isPrinterConnected(conectadoId);
+      if (!cancelled && !sigue) setConectado(null);
+    };
+    revisar();
+    const timer = setInterval(revisar, 4000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [conectado]));
+  }, [conectadoId, ocupada]));
+
+  const handleReconectar = async () => {
+    if (!(await conectarGuardada())) {
+      Alert.alert('Error', 'No se pudo conectar. Asegúrate de que la impresora esté encendida.');
+    }
+  };
 
   const iniciarScan = async () => {
     setDispositivos([]);
@@ -104,7 +134,9 @@ export default function PrinterScreen({ navigation, route }) {
     try {
       const dev = await connectPrinter(device.id);
       setConectado({ ...dev, id: device.id, name: device.name ?? dev?.name });
-      await savePrinter({ id: device.id, name: device.name ?? dev?.name ?? null });
+      const nueva = { id: device.id, name: device.name ?? dev?.name ?? null };
+      setGuardada(nueva);
+      await savePrinter(nueva);
       Alert.alert('✅ Conectado', `Impresora: ${device.name}`);
     } catch {
       Alert.alert('Error', 'No se pudo conectar. Asegúrate de que la impresora esté encendida.');
@@ -166,13 +198,20 @@ export default function PrinterScreen({ navigation, route }) {
           color={conectado ? colors.success : colors.textSoft}
         />
         <Text style={styles.statusText} numberOfLines={1}>
-          {conectado ? `Conectado: ${conectado.name ?? 'Impresora'}` : 'Sin impresora conectada'}
+          {conectado ? `Conectado: ${conectado.name ?? 'Impresora'}` : conectando ? 'Conectando…' : 'Sin impresora conectada'}
         </Text>
         {conectado && etiqueta ? (
           <TouchableOpacity style={styles.btnProbar} onPress={handleProbar} disabled={probando}>
             {probando
               ? <ActivityIndicator size="small" color={colors.success} />
               : <Text style={styles.btnProbarText}>Probar</Text>}
+          </TouchableOpacity>
+        ) : null}
+        {!conectado && guardada ? (
+          <TouchableOpacity style={[styles.btnProbar, styles.btnReconectar]} onPress={handleReconectar} disabled={conectando}>
+            {conectando
+              ? <ActivityIndicator size="small" color={colors.primary} />
+              : <Text style={[styles.btnProbarText, { color: colors.primary }]}>Reconectar</Text>}
           </TouchableOpacity>
         ) : null}
       </View>
@@ -247,20 +286,6 @@ export default function PrinterScreen({ navigation, route }) {
                   <Text style={styles.previewTitulo}>{etiqueta.titulo}</Text>
                   <Text style={styles.previewNombre}>{etiqueta.nombre}</Text>
 
-                  {(settings?.fields?.descripcion?.enabled !== false) && etiqueta.descripcion
-                    ? <Text style={styles.previewDesc}>{etiqueta.descripcion}</Text>
-                    : null}
-
-                  {(settings?.fields?.items?.enabled !== false) && etiqueta.items ? (
-                    <View>
-                      {String(etiqueta.items).split(',').map(s => s.trim()).filter(Boolean).map((s, idx) => (
-                        <Text key={`${s}-${idx}`} style={styles.previewItems}>• {s}</Text>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  <NutritionPreview nutricion={etiqueta.nutricion} cfg={settings?.nutricion} />
-
                   {(((settings?.fields?.precio?.enabled !== false) && etiqueta.precio) || ((settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad)) ? (
                     <View style={styles.previewRow}>
                       {(settings?.fields?.precio?.enabled !== false) && etiqueta.precio
@@ -275,6 +300,20 @@ export default function PrinterScreen({ navigation, route }) {
                     <Text style={styles.previewMeta}>{settings?.fields?.fechaCreacion?.label ?? 'Fecha de creación'}: {etiqueta.fechaCreacion}</Text>
                     <Text style={styles.previewMeta}>{settings?.fields?.fechaVencimiento?.label ?? 'Fecha de vencimiento'}: {etiqueta.fechaVencimiento}</Text>
                   </View>
+
+                  {(settings?.fields?.descripcion?.enabled !== false) && etiqueta.descripcion
+                    ? <Text style={styles.previewDesc}>{etiqueta.descripcion}</Text>
+                    : null}
+
+                  {(settings?.fields?.items?.enabled !== false) && etiqueta.items ? (
+                    <View>
+                      {String(etiqueta.items).split(',').map(s => s.trim()).filter(Boolean).map((s, idx) => (
+                        <Text key={`${s}-${idx}`} style={styles.previewItems}>• {s}</Text>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  <NutritionPreview nutricion={etiqueta.nutricion} cfg={settings?.nutricion} />
 
                   <View style={styles.previewQrBox}>
                     {qrUri
@@ -342,6 +381,7 @@ const styles = StyleSheet.create({
   statusOff:     { backgroundColor: colors.card, borderColor: colors.border },
   btnProbar:     { backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 6,
                    borderWidth: 1, borderColor: colors.success, minWidth: 70, alignItems: 'center' },
+  btnReconectar: { borderColor: colors.primary },
   btnProbarText: { color: colors.success, fontWeight: '700', fontSize: 13 },
   statusText:    { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
   btnScan:       { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,

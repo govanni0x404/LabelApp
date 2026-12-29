@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getSettings, saveSettings } from '../utils/storage';
+import useConfirmarSalida from '../utils/useConfirmarSalida';
 import VersionLabel from '../components/VersionLabel';
 import { validacionActiva, getLicencia, borrarLicencia } from '../utils/intranet';
 import { colors, radius, shadow } from '../theme';
@@ -87,6 +88,8 @@ export default function SettingsScreen({ navigation }) {
   const [settings, setSettings] = useState(null);
   const [licencia, setLicencia] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [tocado, setTocado] = useState(false); // ¿hay cambios sin guardar?
+  useConfirmarSalida(tocado);
   const [abierta, setAbierta] = useState('impresion');
   const insets = useSafeAreaInsets();
   useFocusEffect(useCallback(() => {
@@ -104,14 +107,18 @@ export default function SettingsScreen({ navigation }) {
 
   const fields = useMemo(() => settings?.fields ?? {}, [settings]);
 
-  const update = (patch) => setSettings(prev => ({ ...(prev ?? {}), ...patch }));
-  const updateField = (key, patch) => setSettings(prev => ({
+  const cambiar = (fn) => {
+    setTocado(true);
+    setSettings(fn);
+  };
+  const update = (patch) => cambiar(prev => ({ ...(prev ?? {}), ...patch }));
+  const updateField = (key, patch) => cambiar(prev => ({
     ...(prev ?? {}),
     fields: { ...((prev ?? {}).fields ?? {}), [key]: { ...(((prev ?? {}).fields ?? {})[key] ?? {}), ...patch } },
   }));
 
   const nutri = settings?.nutricion ?? {};
-  const updateNutri = (patch) => setSettings(prev => ({
+  const updateNutri = (patch) => cambiar(prev => ({
     ...(prev ?? {}),
     nutricion: { ...((prev ?? {}).nutricion ?? {}), ...patch },
   }));
@@ -144,6 +151,7 @@ export default function SettingsScreen({ navigation }) {
       };
       const saved = await saveSettings(normalized);
       setSettings(saved);
+      setTocado(false);
       Alert.alert('Listo', 'Configuración guardada.');
     } catch {
       Alert.alert('Error', 'No se pudo guardar la configuración.');

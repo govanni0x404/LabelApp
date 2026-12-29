@@ -51,6 +51,7 @@ Para **apagarlo**: `Ctrl + C` en esa terminal.
 ## 7. Revisar que el código no tenga errores
 
 ```bash
+npm test
 npm run lint
 npx expo install --check
 ```

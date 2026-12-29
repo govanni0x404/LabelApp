@@ -3,7 +3,7 @@ import { Text, StyleSheet } from 'react-native';
 import { colors } from '../theme';
 
 // Muestra la versión de la app (la toma de app.json) centrada abajo.
-export const APP_VERSION = Constants?.expoConfig?.version ?? '1.4.1';
+export const APP_VERSION = Constants?.expoConfig?.version ?? '1.4.2';
 
 export default function VersionLabel({ light = false, style }) {
   return (

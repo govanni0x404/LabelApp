@@ -25,6 +25,9 @@ export const CMD = {
   FONT_B: [ESC, 0x4d, 0x01], // letra chica (más columnas)
   FEED_LINE: [0x0a],
   FEED_3: [ESC, 0x64, 0x03],
+  LINE_24: [ESC, 0x33, 24], // renglones de 24 puntos (3 mm)
+  LINE_18: [ESC, 0x33, 18], // renglones para la letra chica
+  FONT_WIDE: [ESC, 0x21, 0x20], // doble ancho
   CUT: [GS, 0x56, 0x41, 0x00],
 };
 
@@ -33,9 +36,24 @@ const QR_PREFIX_ID = 'LBLAPP2:';
 
 // ─── Ayudantes de texto ───────────────────────────────────────────────────────
 
+// Símbolos que la impresora no tiene → algo parecido que sí tiene.
+const SIMBOLOS = {
+  '€': 'EUR', '•': '*', '·': '-', '“': '"', '”': '"', '„': '"', '«': '"', '»': '"',
+  '‘': "'", '’': "'", '´': "'", '–': '-', '—': '-', '−': '-', '°': 'o', '×': 'x', '÷': '/', '⁄': '/',
+  '±': '+/-', '≤': '<=', '≥': '>=', '¿': '', '¡': '', 'µ': 'u', '©': '(c)', '®': '(R)', 'ß': 'ss', 'ø': 'o', 'Ø': 'O',
+};
+
+/** Deja el texto solo con letras que imprime cualquier impresora (sin tildes, emojis ni símbolos raros). */
+export function limpiarTexto(value) {
+  const cambiar = (s) => s.replace(/[^\x00-\x7f]/g, c => SIMBOLOS[c] ?? c);
+  return cambiar(cambiar(String(value ?? '')).normalize('NFKD'))
+    .replace(/[\u0300-\u036f\u200b-\u200d\ufe0f]/g, '') // tildes sueltas y caracteres invisibles
+    .replace(/[\ud800-\udfff\u2600-\u27bf]/g, '') // emojis
+    .replace(/[^\x00-\x7f]/g, '?');
+}
+
 function toBytes(str) {
-  const s = String(str ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
-  return Array.from(Buffer.from(s, 'latin1'));
+  return Array.from(Buffer.from(limpiarTexto(str), 'latin1'));
 }
 
 function trunc(value, maxLen) {
@@ -46,7 +64,7 @@ function trunc(value, maxLen) {
 export function wrapTextByWords(text, width) {
   const w = Math.max(8, Number(width) || 32);
   const out = [];
-  String(text ?? '').split(/\r?\n/).forEach(p => {
+  limpiarTexto(text).split(/\r?\n/).forEach(p => {
     let line = '';
     p.trim().split(/\s+/).filter(Boolean).forEach(word => {
       // Palabras más largas que la línea se cortan
@@ -76,14 +94,15 @@ function fila(label, valor, width) {
 }
 
 function compact(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  return limpiarTexto(value).replace(/\s+/g, ' ').trim();
 }
 
 /** 50000 → "$50.000". Si no es un número, se deja como está. */
 export function formatPrecio(value) {
   const s = String(value ?? '').trim();
   if (!s) return '';
-  if (/^\d+$/.test(s)) return `$${s.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+  const m = s.match(/^(\d+)(,\d+)?$/);
+  if (m) return `$${m[1].replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${m[2] ?? ''}`;
   return s.startsWith('$') ? s : `$${s}`;
 }
 
@@ -150,7 +169,7 @@ export function buildNutritionChunks(nutricion, cfgIn, lineWidth) {
   // Letra B: 42 columnas en 58 mm, 64 en 80 mm
   const w = chica ? (lineWidth >= 40 ? 64 : 42) : lineWidth;
   const filas = filasTabla(n, cfg);
-  const porcion = textoPorcion(n);
+  const porcion = compact(textoPorcion(n));
   const mostrarPorcion = cfg.porPorcion && Boolean(num(n.porcionCantidad));
   const mostrar100 = cfg.por100 || !mostrarPorcion;
   const unidad = n.porcionUnidad === 'ml' ? 'ml' : 'g';
@@ -271,24 +290,44 @@ export function buildLabel(e, opts = {}) {
 
 // ─── Inventario 50x30 ─────────────────────────────────────────────────────────
 
+// Adhesivo de 30 mm + 3 mm de separación entre adhesivos. 1 mm = 8 puntos (203 dpi).
+const PASO_ADHESIVO = 33 * 8;
+
+/**
+ * Etiqueta de inventario. Todo cabe en 30 mm (240 puntos) y al final el papel avanza justo hasta
+ * el adhesivo siguiente, para que varias copias no se vayan corriendo.
+ */
 export function buildInventory(data, opts = {}) {
   const W = Math.max(24, Math.min(32, Number(opts.lineWidth) || 24));
+  const wChica = Math.floor((W * 4) / 3); // la letra B es más angosta: caben más letras
   const box = 10;
   const { bytes, add } = crearBuffer();
-  const footer = compact(data?.footer || 'CONTROL INTERNO');
+  let usado = 0;
+  const linea = (texto, alto) => {
+    add(`${texto}\n`);
+    usado += alto;
+  };
 
-  add(CMD.INIT, CMD.ALIGN_CENTER, CMD.FONT_LARGE, CMD.BOLD_ON);
-  add(`${trunc(compact(data?.titulo || 'INVENTARIO'), 18)}\n`);
+  const titulo = trunc(compact(data?.titulo || 'INVENTARIO'), 18);
+  const cabeAncho = titulo.length * 2 <= W;
+  add(CMD.INIT, CMD.LINE_24, CMD.ALIGN_CENTER, cabeAncho ? CMD.FONT_WIDE : CMD.FONT_NORMAL, CMD.BOLD_ON);
+  linea(titulo, 24);
   add(CMD.FONT_NORMAL, CMD.BOLD_OFF, CMD.ALIGN_LEFT);
-  add(`+${'-'.repeat(box)}+\n`, `|${' '.repeat(box)}|\n`, `|${' '.repeat(box)}|\n`, `+${'-'.repeat(box)}+\n`);
-  add(`${padRight(`Grupo: ${compact(data?.grupo)}`, W)}\n`);
-  add(`${padRight(`Serie: ${compact(data?.serial)}`, W)}\n`);
-  wrapTextByWords(`Descripcion: ${compact(data?.descripcion)}`, W).slice(0, 2).forEach(l => add(`${padRight(l, W)}\n`));
-  wrapTextByWords(`Ubicacion: ${compact(data?.ubicacion)}`, W).slice(0, 2).forEach(l => add(`${padRight(l, W)}\n`));
-  add(`${padRight(`Cantidad: ${compact(data?.cantidad)}`, W)}\n`);
-  add(`${padRight(`Fecha: ${compact(data?.fecha)}`, W)}\n`);
-  add(CMD.FEED_LINE, CMD.ALIGN_CENTER, CMD.BOLD_ON, `${trunc(footer, W)}\n`, CMD.BOLD_OFF);
-  add(CMD.FEED_3, CMD.CUT);
+  linea(`+${'-'.repeat(box)}+`, 24);
+  linea(`|${' '.repeat(box)}|`, 24);
+  linea(`+${'-'.repeat(box)}+`, 24);
+
+  add(CMD.LINE_18, CMD.FONT_B);
+  const campo = (texto, max) => wrapTextByWords(texto, wChica).slice(0, max).forEach(l => linea(l, 18));
+  campo(`Grupo: ${compact(data?.grupo)}`, 1);
+  campo(`Serie: ${compact(data?.serial)}`, 1);
+  campo(`Descripcion: ${compact(data?.descripcion)}`, 2);
+  campo(`Ubicacion: ${compact(data?.ubicacion)}`, 1);
+  linea(fila(`Cant: ${compact(data?.cantidad)}`, compact(data?.fecha), wChica), 18);
+
+  add(CMD.LINE_24, CMD.FONT_A, CMD.ALIGN_CENTER, CMD.BOLD_ON);
+  linea(trunc(compact(data?.footer || 'CONTROL INTERNO'), W), 24);
+  add(CMD.BOLD_OFF, [ESC, 0x4a, Math.max(0, PASO_ADHESIVO - usado)], [ESC, 0x32]);
   return Buffer.from(bytes);
 }
 

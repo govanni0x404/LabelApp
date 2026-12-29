@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { saveLabel, updateLabel, saveTemplate, updateTemplate, getSettings } from '../utils/storage';
 import { formatDate, parseDateString, addDays } from '../utils/dates';
-import { normalizarNutricion, NUTRICION_VACIA } from '../utils/nutrition';
+import { normalizarNutricion, valoresInvalidos, NUTRICION_VACIA } from '../utils/nutrition';
 import NutritionForm from '../components/NutritionForm';
 import ItemsInput from '../components/ItemsInput';
 import { colors, radius, shadow } from '../theme';
@@ -145,6 +145,13 @@ export default function LabelFormScreen({ navigation, route }) {
       Alert.alert('Fechas', 'La fecha de vencimiento no puede ser anterior a la de creación.');
       return false;
     }
+    if (settings?.nutricion?.enabled && form.nutricion?.activa) {
+      const malos = valoresInvalidos(form.nutricion, settings.nutricion);
+      if (malos.length) {
+        Alert.alert('Información nutricional', `Revisa estos números: ${malos.join(', ')}.`);
+        return false;
+      }
+    }
     return true;
   };
 
@@ -153,7 +160,7 @@ export default function LabelFormScreen({ navigation, route }) {
     setGuardando(true);
     try {
       if (etiquetaEditar?.id) {
-        const etiqueta = await updateLabel(etiquetaEditar.id, form);
+        const etiqueta = await updateLabel(etiquetaEditar.id, { ...form, vigente: true }); // si estaba borrada, vuelve al historial
         Alert.alert('✅ Actualizado', '¿Deseas imprimir ahora?', [
           { text: 'Imprimir', onPress: () => navigation.navigate('Printer', { etiqueta }) },
           { text: 'Volver', style: 'cancel', onPress: () => navigation.goBack() },

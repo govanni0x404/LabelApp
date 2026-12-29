@@ -66,12 +66,31 @@ export function normalizarNutricion(n) {
   };
 }
 
-/** "2,5" o "2.5" → 2.5. Vacío o inválido → null. */
-export function num(value) {
-  const s = String(value ?? '').trim().replace(',', '.');
+/**
+ * Lee un número escrito a la chilena. Vacío o inválido → null.
+ *   "2,5" o "2.5" → 2.5      "1.500" → 1500      "1.234,5" → 1234.5
+ * Con unidad 'g' (gramos por 100 g) "1.500" es 1,5: nunca puede haber 1500 g en 100 g.
+ * Con 'mg' o 'kcal' también "1,500" es 1500: nadie escribe milésimas de mg, y leer 1,5 quitaría un sello.
+ */
+export function num(value, unidad) {
+  let s = String(value ?? '').trim();
   if (!s) return null;
+  const miles = unidad === 'mg' || unidad === 'kcal' ? /^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/ : /^[1-9]\d{0,2}(\.\d{3})+$/;
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (unidad !== 'g' && miles.test(s)) s = s.replace(/[.,]/g, '');
+  else s = s.replace(',', '.');
   const n = Number(s);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Nombres de los valores escritos que no se entienden como número (ej: "1.2.3"). */
+export function valoresInvalidos(nutricion, cfg) {
+  const n = normalizarNutricion(nutricion);
+  const malo = (v, unidad) => String(v ?? '').trim() !== '' && num(v, unidad) === null;
+  const out = nutrientesVisibles(cfg).filter(d => malo(n.valores?.[d.key], d.unidad)).map(d => d.label);
+  if (malo(n.porcionCantidad)) out.unshift('Porción');
+  if (malo(n.porcionesEnvase)) out.unshift('Porciones por envase');
+  return out;
 }
 
 /** Formato chileno: kcal y mg sin decimales, g con 1 decimal (sin ",0"). */
@@ -96,7 +115,7 @@ export function filasTabla(nutricion, cfg) {
   const porcion = num(n.porcionCantidad);
   return nutrientesVisibles(cfg)
     .map(def => {
-      const base = num(n.valores?.[def.key]);
+      const base = num(n.valores?.[def.key], def.unidad);
       if (base === null) return null;
       return {
         ...def,
@@ -112,7 +131,7 @@ export function calcularSellos(nutricion) {
   const n = normalizarNutricion(nutricion);
   const limites = n.porcionUnidad === 'ml' ? LIMITES.liquido : LIMITES.solido;
   return SELLOS.filter(s => {
-    const v = num(n.valores?.[s.key]);
+    const v = num(n.valores?.[s.key], NUTRIENTES.find(d => d.key === s.key).unidad);
     return v !== null && v > limites[s.key];
   });
 }

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'qrcode';
 import { scanPrinters, connectPrinter, printLabel, printInventoryLabel, printTestPage } from '../utils/printer';
 import { getPrinter, savePrinter, getSettings } from '../utils/storage';
+import { formatPrecio } from '../utils/escpos';
 import { Ionicons } from '@expo/vector-icons';
 import NutritionPreview from '../components/NutritionPreview';
 import { colors, radius, shadow } from '../theme';
@@ -263,7 +264,7 @@ export default function PrinterScreen({ navigation, route }) {
                   {(((settings?.fields?.precio?.enabled !== false) && etiqueta.precio) || ((settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad)) ? (
                     <View style={styles.previewRow}>
                       {(settings?.fields?.precio?.enabled !== false) && etiqueta.precio
-                        ? <Text style={styles.previewMeta}>{settings?.fields?.precio?.label ?? 'Precio'}: ${etiqueta.precio}</Text>
+                        ? <Text style={styles.previewMeta}>{settings?.fields?.precio?.label ?? 'Precio'}: {formatPrecio(etiqueta.precio)}</Text>
                         : null}
                       {(settings?.fields?.cantidad?.enabled !== false) && etiqueta.cantidad
                         ? <Text style={styles.previewMeta}>{settings?.fields?.cantidad?.label ?? 'Cantidad'}: {etiqueta.cantidad}</Text>

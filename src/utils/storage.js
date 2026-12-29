@@ -3,7 +3,8 @@ import { isSupabaseConfigured, supabase } from './supabase';
 import { scheduleExpiryNotification, cancelNotification } from './notifications';
 import { NUTRICION_CONFIG_DEFECTO } from './nutrition';
 
-const KEY = 'etiquetas_v1';
+const KEY_ANTIGUA = 'etiquetas_v1'; // hasta la 1.4.1: todas las etiquetas juntas
+const ETIQUETA_PREFIX = 'etiqueta:'; // desde la 1.4.2: cada etiqueta por separado
 const PRINTER_KEY = 'printer_v1';
 const TEMPLATES_KEY = 'plantillas_v1';
 const SETTINGS_KEY = 'settings_v1';
@@ -116,10 +117,71 @@ async function readJson(key, fallback) {
   }
 }
 
+// Lee una lista guardada. Si la lectura FALLA se lanza el error (no se devuelve una lista vacía):
+// así nunca se escribe encima de datos que sí existen.
+async function readLista(key) {
+  const data = await AsyncStorage.getItem(key);
+  if (!data) return [];
+  try {
+    const parsed = JSON.parse(data);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {}
+  // Dato dañado: se guarda una copia aparte antes de seguir con una lista vacía.
+  await AsyncStorage.setItem(`${key}_danado_${Date.now()}`, data);
+  await AsyncStorage.removeItem(key);
+  return [];
+}
+
+const claveEtiqueta = (id) => `${ETIQUETA_PREFIX}${id}`;
+
+async function guardarEtiqueta(label) {
+  await AsyncStorage.setItem(claveEtiqueta(label.id), JSON.stringify(label));
+}
+
+// Pasa las etiquetas del formato antiguo (todas en un solo dato, que Android no puede leer
+// si supera 2 MB) al nuevo. El dato antiguo se borra solo después de copiar todo.
+let migracion = null;
+function migrarEtiquetas() {
+  migracion ??= (async () => {
+    const antiguas = (await readLista(KEY_ANTIGUA)).map(normalizeLabel).filter(l => l?.id);
+    if (antiguas.length) {
+      const existentes = new Set(await AsyncStorage.getAllKeys());
+      const nuevas = antiguas.filter(l => !existentes.has(claveEtiqueta(l.id)));
+      if (nuevas.length) {
+        await AsyncStorage.multiSet(nuevas.map(l => [claveEtiqueta(l.id), JSON.stringify(l)]));
+      }
+    }
+    await AsyncStorage.removeItem(KEY_ANTIGUA);
+  })().catch(e => {
+    migracion = null; // se reintenta la próxima vez
+    throw e;
+  });
+  return migracion;
+}
+
+function leerEtiqueta(raw) {
+  try {
+    return raw ? normalizeLabel(JSON.parse(raw)) : null;
+  } catch {
+    return null; // una etiqueta dañada no afecta a las demás
+  }
+}
+
+async function getLabelRaw(id) {
+  await migrarEtiquetas();
+  return leerEtiqueta(await AsyncStorage.getItem(claveEtiqueta(id)));
+}
+
+/** Todas las etiquetas (también las borradas), de la más antigua a la más nueva. */
 async function getLabelsRaw() {
-  const parsed = await readJson(KEY, []);
-  if (!Array.isArray(parsed)) return [];
-  return parsed.map(normalizeLabel).filter(Boolean);
+  await migrarEtiquetas();
+  const keys = (await AsyncStorage.getAllKeys()).filter(k => k.startsWith(ETIQUETA_PREFIX));
+  if (!keys.length) return [];
+  const pares = await AsyncStorage.multiGet(keys);
+  return pares
+    .map(([, raw]) => leerEtiqueta(raw))
+    .filter(Boolean)
+    .sort((a, b) => String(a.creadoEn ?? '').localeCompare(String(b.creadoEn ?? '')));
 }
 
 export async function getLabels() {
@@ -129,8 +191,7 @@ export async function getLabels() {
 
 export async function getLabelById(id) {
   if (!id) return null;
-  const labels = await getLabelsRaw();
-  const local = labels.find(l => l.id === id) ?? null;
+  const local = await getLabelRaw(id);
   if (local) return local;
 
   const userId = await getSupabaseUserId();
@@ -145,7 +206,7 @@ export async function getLabelById(id) {
     if (error) return null;
     const remoteLabel = normalizeLabel(data?.data ?? null);
     if (!remoteLabel) return null;
-    await AsyncStorage.setItem(KEY, JSON.stringify([...labels, remoteLabel]));
+    await guardarEtiqueta(remoteLabel);
     return remoteLabel;
   } catch {
     return null;
@@ -153,7 +214,7 @@ export async function getLabelById(id) {
 }
 
 export async function saveLabel(label) {
-  const labels = await getLabelsRaw();
+  await migrarEtiquetas();
   const nueva = {
     ...label,
     id:        Date.now().toString(),
@@ -164,45 +225,36 @@ export async function saveLabel(label) {
   };
   const notifId = await scheduleExpiryNotification(nueva);
   if (notifId) nueva.notifId = notifId;
-  await AsyncStorage.setItem(KEY, JSON.stringify([...labels, nueva]));
+  await guardarEtiqueta(nueva);
   await upsertLabelRemote(nueva);
   return nueva;
 }
 
 export async function updateLabel(id, patch) {
-  const labels = await getLabelsRaw();
-  const current = labels.find(l => l.id === id) ?? null;
-  const next = current
-    ? normalizeLabel({
-        ...current,
-        ...patch,
-        id: current.id,
-        creadoEn: current.creadoEn,
-        eliminadoEn: patch?.vigente === true ? null : (patch?.eliminadoEn ?? current.eliminadoEn ?? null),
-      })
-    : null;
+  const current = await getLabelRaw(id);
+  if (!current) throw new Error('No se encontró la etiqueta.');
+  const next = normalizeLabel({
+    ...current,
+    ...patch,
+    id: current.id,
+    creadoEn: current.creadoEn,
+    eliminadoEn: patch?.vigente === true ? null : (patch?.eliminadoEn ?? current.eliminadoEn ?? null),
+  });
 
-  if (current?.notifId) await cancelNotification(current.notifId);
-  const notifId = (next && next.vigente !== false) ? await scheduleExpiryNotification(next) : null;
-  if (next) next.notifId = notifId;
+  if (current.notifId) await cancelNotification(current.notifId);
+  next.notifId = next.vigente !== false ? await scheduleExpiryNotification(next) : null;
 
-  const updated = labels.map(l => (l.id !== id ? l : next));
-  await AsyncStorage.setItem(KEY, JSON.stringify(updated));
-  if (next) await upsertLabelRemote(next);
-  return next ?? null;
+  await guardarEtiqueta(next);
+  await upsertLabelRemote(next);
+  return next;
 }
 
 export async function deleteLabel(id) {
-  const labels = await getLabelsRaw();
-  const current = labels.find(l => l.id === id) ?? null;
-  if (current?.notifId) await cancelNotification(current.notifId);
-  const next = current
-    ? normalizeLabel({ ...current, vigente: false, eliminadoEn: new Date().toISOString(), notifId: null })
-    : null;
-
-  if (!next) return;
-  const updated = labels.map(l => (l.id !== id ? l : next));
-  await AsyncStorage.setItem(KEY, JSON.stringify(updated));
+  const current = await getLabelRaw(id);
+  if (!current) return;
+  if (current.notifId) await cancelNotification(current.notifId);
+  const next = normalizeLabel({ ...current, vigente: false, eliminadoEn: new Date().toISOString(), notifId: null });
+  await guardarEtiqueta(next);
   await upsertLabelRemote(next);
 }
 
@@ -249,9 +301,7 @@ export async function saveSettings(settings) {
 }
 
 async function getTemplatesRaw() {
-  const parsed = await readJson(TEMPLATES_KEY, []);
-  if (!Array.isArray(parsed)) return [];
-  return parsed.map(normalizeTemplate).filter(Boolean);
+  return (await readLista(TEMPLATES_KEY)).map(normalizeTemplate).filter(Boolean);
 }
 
 export async function getTemplates() {
@@ -318,16 +368,16 @@ export async function syncFromSupabase() {
       supabase.from('templates').select('id,user_id,nombre,data,vigente,creado_en,eliminado_en,actualizado_en').eq('user_id', userId),
     ]);
 
-    const mergedLabels = [...localLabels];
+    const nuevas = [];
     (remoteLabels ?? []).forEach(row => {
       const item = normalizeLabel(row?.data ?? null);
       if (!item) return;
       if (localLabelIds.has(item.id)) return;
       localLabelIds.add(item.id);
-      mergedLabels.push(item);
+      nuevas.push(item);
       labelsAdded += 1;
     });
-    await AsyncStorage.setItem(KEY, JSON.stringify(mergedLabels));
+    for (const item of nuevas) await guardarEtiqueta(item);
 
     const mergedTemplates = [...localTemplates];
     (remoteTemplates ?? []).forEach(row => {

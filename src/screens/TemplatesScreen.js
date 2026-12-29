@@ -29,6 +29,8 @@ export default function TemplatesScreen({ navigation }) {
     let cancelled = false;
     getTemplates().then(data => {
       if (!cancelled) setPlantillas([...data].reverse());
+    }).catch(() => {
+      if (!cancelled) Alert.alert('Error', 'No se pudieron leer las plantillas.');
     });
     return () => {
       cancelled = true;
@@ -42,8 +44,12 @@ export default function TemplatesScreen({ navigation }) {
         text: 'Eliminar',
         style: 'destructive',
         onPress: async () => {
-          await deleteTemplate(id);
-          setPlantillas(prev => prev.filter(p => p.id !== id));
+          try {
+            await deleteTemplate(id);
+            setPlantillas(prev => prev.filter(p => p.id !== id));
+          } catch {
+            Alert.alert('Error', 'No se pudo eliminar la plantilla.');
+          }
         },
       },
     ]);

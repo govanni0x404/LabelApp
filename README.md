@@ -5,7 +5,7 @@ App móvil (Expo / React Native) para crear, guardar e imprimir etiquetas en imp
 ## Funciones
 
 - **Nueva etiqueta**: título, nombre, descripción, items, precio, cantidad y fechas (con cálculo automático del vencimiento).
-- **Historial**: búsqueda, filtros "Vencidas" / "Por vencer", editar, duplicar, imprimir e impresión rápida.
+- **Historial**: búsqueda, filtros "Vencidas" / "Por vencer", editar, borrar e imprimir.
 - **Plantillas**: guarda un diseño y reutilízalo.
 - **Escanear QR**: abre una etiqueta impresa.
 - **Impresoras Bluetooth**: buscar, conectar, recordar la impresora e imprimir una página de prueba.

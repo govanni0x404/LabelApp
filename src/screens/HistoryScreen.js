@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { getLabels, deleteLabel, getSettings } from '../utils/storage';
 import { getExpiryStatus } from '../utils/dates';
+import { formatPrecio } from '../utils/escpos';
 import { colors, radius, shadow } from '../theme';
 
 const BADGE = {
@@ -37,6 +38,8 @@ export default function HistoryScreen({ navigation }) {
     let cancelled = false;
     getLabels().then(data => {
       if (!cancelled) setEtiquetas([...data].reverse());
+    }).catch(() => {
+      if (!cancelled) Alert.alert('Error', 'No se pudo leer el historial. Tus etiquetas no se han borrado: cierra la app y ábrela de nuevo.');
     });
     getSettings().then(s => {
       if (!cancelled) setSettings(s);
@@ -53,8 +56,12 @@ export default function HistoryScreen({ navigation }) {
         text: 'Eliminar',
         style: 'destructive',
         onPress: async () => {
-          await deleteLabel(id);
-          setEtiquetas(prev => prev.filter(e => e.id !== id));
+          try {
+            await deleteLabel(id);
+            setEtiquetas(prev => prev.filter(e => e.id !== id));
+          } catch {
+            Alert.alert('Error', 'No se pudo eliminar la etiqueta.');
+          }
         },
       },
     ]);
@@ -144,7 +151,7 @@ export default function HistoryScreen({ navigation }) {
                 {mostrarPrecio && item.precio ? (
                   <View style={styles.meta}>
                     <Ionicons name="pricetag-outline" size={14} color={colors.textMuted} />
-                    <Text style={styles.cardDetalle}>${item.precio}</Text>
+                    <Text style={styles.cardDetalle}>{formatPrecio(item.precio)}</Text>
                   </View>
                 ) : null}
                 {item.fechaVencimiento ? (

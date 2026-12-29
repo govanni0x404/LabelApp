@@ -1,23 +1,22 @@
-import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { separarItems, unirItems } from '../utils/texto';
 import { colors, radius } from '../theme';
 
 // Lista de items como "pastillas": se agregan de a uno y se quitan con la ✕.
 // value / onChange usan el mismo formato de siempre (texto separado por comas),
 // así las etiquetas antiguas se cargan igual.
-const separar = (texto) => String(texto ?? '').split(',').map(s => s.trim()).filter(Boolean);
+// nuevo / onNuevo: lo que se está escribiendo. Lo guarda la pantalla para no perderlo si se
+// toca "Grabar" sin apretar "+" (en el teléfono ese toque no quita el foco del campo).
 
-export default function ItemsInput({ value, onChange, placeholder = 'Ej: Sin gluten' }) {
-  const [nuevo, setNuevo] = useState('');
-  const items = separar(value);
+export default function ItemsInput({ value, onChange, nuevo, onNuevo, placeholder = 'Ej: Sin gluten' }) {
+  const items = separarItems(value);
 
   const agregar = () => {
     // Se permite pegar varios separados por coma
-    const extra = separar(nuevo);
-    if (!extra.length) return;
-    onChange([...items, ...extra].join(', '));
-    setNuevo('');
+    if (!separarItems(nuevo).length) return;
+    onChange(unirItems(value, nuevo));
+    onNuevo('');
   };
 
   const quitar = (idx) => onChange(items.filter((_, i) => i !== idx).join(', '));
@@ -40,11 +39,11 @@ export default function ItemsInput({ value, onChange, placeholder = 'Ej: Sin glu
         <TextInput
           style={styles.input}
           value={nuevo}
-          onChangeText={setNuevo}
+          onChangeText={onNuevo}
           placeholder={items.length ? 'Agregar otro…' : placeholder}
           placeholderTextColor={colors.textSoft}
           onSubmitEditing={agregar}
-          onBlur={agregar} // si escribió algo y no tocó "+", igual se agrega
+          onBlur={agregar}
           returnKeyType="done"
           blurOnSubmit={false}
         />

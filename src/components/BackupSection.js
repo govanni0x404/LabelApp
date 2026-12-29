@@ -25,10 +25,10 @@ export default function BackupSection({ onCargado }) {
   const cargar = (respaldo) => conEspera('cargar', async () => {
     const r = await cargarRespaldo(respaldo);
     onCargado?.(r);
-    const nada = !r.etiquetas && !r.plantillas && !r.configuracion;
+    const nada = !r.etiquetas && !r.plantillas && !r.inventario && !r.configuracion;
     Alert.alert('✅ Respaldo cargado', nada
       ? 'Todo lo del archivo ya estaba en este teléfono.'
-      : `Se agregaron ${r.etiquetas} etiqueta(s) y ${r.plantillas} plantilla(s).${r.configuracion ? ' También se cargó la configuración.' : ''}`);
+      : `Se agregaron ${r.etiquetas} etiqueta(s) y ${r.plantillas} plantilla(s).${r.inventario ? ` También ${r.inventario} de inventario.` : ''}${r.configuracion ? ' También se cargó la configuración.' : ''}`);
   });
 
   const elegir = () => conEspera('cargar', async () => {
@@ -37,7 +37,7 @@ export default function BackupSection({ onCargado }) {
     const fecha = respaldo.creadoEn ? ` del ${formatDate(new Date(respaldo.creadoEn))}` : '';
     Alert.alert(
       'Cargar respaldo',
-      `Respaldo${fecha}: ${respaldo.etiquetas.length} etiqueta(s) y ${respaldo.plantillas.length} plantilla(s). Se agregará lo que falte; lo que ya tienes no se cambia.`,
+      `Respaldo${fecha}: ${respaldo.etiquetas.length} etiqueta(s) y ${respaldo.plantillas.length} plantilla(s)${respaldo.inventario.length ? `, más ${respaldo.inventario.length} de inventario` : ''}. Se agregará lo que falte; lo que ya tienes no se cambia.`,
       [{ text: 'Cancelar', style: 'cancel' }, { text: 'Cargar', onPress: () => cargar(respaldo) }],
     );
   });

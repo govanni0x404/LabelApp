@@ -11,6 +11,7 @@ import ScanQrScreen from '../screens/ScanQrScreen';
 import TemplatesScreen from '../screens/TemplatesScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import HiddenInventoryScreen from '../screens/HiddenInventoryScreen';
+import InventoryHistoryScreen from '../screens/InventoryHistoryScreen';
 import TrashScreen from '../screens/TrashScreen';
 import { escucharAvisos } from '../utils/notifications';
 import { getLabelById } from '../utils/storage';
@@ -67,7 +68,19 @@ export default function AppNavigator({ navigation: raiz }) {
       <Stack.Screen name="Templates" component={TemplatesScreen} options={(p) => ({ title: 'Plantillas', headerRight: () => abrirPapelera(p) })} />
       <Stack.Screen name="Trash" component={TrashScreen} options={{ title: 'Papelera' }} />
       <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Configuración' }} />
-      <Stack.Screen name="HiddenInventory" component={HiddenInventoryScreen} options={{ title: 'Control interno' }} />
+      <Stack.Screen name="HiddenInventory" component={HiddenInventoryScreen} options={({ navigation }) => ({
+        title: 'Control interno',
+        headerRight: () => (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('InventoryHistory')}
+            style={{ paddingHorizontal: 16 }}
+            accessibilityLabel="Inventario guardado"
+          >
+            <Ionicons name="time-outline" size={23} color={colors.white} />
+          </TouchableOpacity>
+        ),
+      })} />
+      <Stack.Screen name="InventoryHistory" component={InventoryHistoryScreen} options={{ title: 'Inventario guardado' }} />
     </Stack.Navigator>
   );
 }

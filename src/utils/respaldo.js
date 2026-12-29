@@ -1,4 +1,4 @@
-// Respaldo: guarda etiquetas, plantillas y configuración en un archivo, y lo vuelve a cargar.
+// Respaldo: guarda etiquetas, plantillas, inventario y configuración en un archivo, y lo vuelve a cargar.
 // La ApiKey y la impresora NO van en el archivo.
 
 import { datosParaRespaldo, agregarDesdeRespaldo } from './storage';
@@ -61,6 +61,13 @@ function limpiarConfiguracion(c) {
   };
 }
 
+const CAMPOS_INVENTARIO = ['titulo', 'grupo', 'serial', 'descripcion', 'ubicacion', 'cantidad', 'fecha', 'footer'];
+function limpiarInventario(src) {
+  const out = { id: texto(src.id), actualizadoEn: fechaIso(src.actualizadoEn) };
+  CAMPOS_INVENTARIO.forEach(k => { out[k] = texto(src[k]); });
+  return out;
+}
+
 const base = (src) => ({
   id: texto(src.id),
   creadoEn: fechaIso(src.creadoEn),
@@ -84,6 +91,7 @@ export function leerRespaldo(contenido) {
     plantillas: lista(d.plantillas, p => ({
       ...base(p), nombre: texto(p.nombre), data: limpiarCampos(esObjeto(p.data) ? p.data : {}),
     })),
+    inventario: lista(d.inventario, limpiarInventario), // los respaldos de la 1.5.0 no lo traen
     configuracion: esObjeto(d.configuracion) ? limpiarConfiguracion(d.configuracion) : null,
   };
 }

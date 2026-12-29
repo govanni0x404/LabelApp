@@ -65,18 +65,6 @@ Vuelve a crear la carpeta `android/`:
 
 ```bash
 npx expo prebuild --clean -p android
-```
-
-**Importante:** eso borra un ajuste hecho a mano. Abre `android/app/build.gradle`, busca `buildTypes` → `debug`
-y agrega de nuevo esta línea (sin ella, la app de prueba choca con la oficial):
-
-```
-applicationIdSuffix ".dev"
-```
-
-Después:
-
-```bash
 npx expo run:android --app-id com.data.labelapp.dev
 ```
 

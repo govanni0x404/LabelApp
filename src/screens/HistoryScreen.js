@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { getLabels, deleteLabel, getSettings } from '../utils/storage';
 import { getExpiryStatus } from '../utils/dates';
+import { paraBuscar } from '../utils/texto';
 import { formatPrecio } from '../utils/escpos';
 import { colors, radius, shadow } from '../theme';
 
@@ -68,11 +69,10 @@ export default function HistoryScreen({ navigation }) {
   };
 
   const data = useMemo(() => {
-    const term = String(q ?? '').trim().toLowerCase();
+    const term = paraBuscar(q);
     return (etiquetas ?? []).filter(item => {
       if (term) {
-        const hay = `${item.titulo ?? ''} ${item.nombre ?? ''}`.toLowerCase();
-        if (!hay.includes(term)) return false;
+        if (!paraBuscar(item.titulo, item.nombre, item.descripcion, item.items).includes(term)) return false;
       }
       if (!soloVencidas && !soloPorVencer) return true;
       const estado = getExpiryStatus(item.fechaVencimiento);
@@ -91,7 +91,7 @@ export default function HistoryScreen({ navigation }) {
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="Buscar por título o nombre…"
+            placeholder="Buscar por título, nombre, items…"
             placeholderTextColor={colors.textSoft}
             style={styles.searchInput}
             autoCapitalize="none"

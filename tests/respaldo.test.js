@@ -9,21 +9,23 @@ test('el respaldo pasa todo a un teléfono nuevo', async () => {
   const b = await viejo.storage.saveLabel({ titulo: 'Borrada' });
   await viejo.storage.deleteLabel(b.id);
   await viejo.storage.saveTemplate({ nombre: 'P', data: { titulo: 'T' } });
+  await viejo.storage.guardarInventario({ grupo: 'ACC-01', cantidad: '3' });
   await viejo.storage.saveSettings({ paperSize: '80' });
   const archivo = await viejo.cargar('respaldo.js').crearRespaldo();
   assert.ok(!archivo.includes('SECRETA') && !archivo.includes('"AA"'));
 
   const nuevo = telefono();
   const r = nuevo.cargar('respaldo.js');
-  assert.deepEqual(await r.cargarRespaldo(r.leerRespaldo(archivo)), { etiquetas: 2, plantillas: 1, configuracion: true });
+  assert.deepEqual(await r.cargarRespaldo(r.leerRespaldo(archivo)), { etiquetas: 2, plantillas: 1, inventario: 1, configuracion: true });
   const [pan] = await nuevo.storage.getLabels();
   assert.equal(pan.nutricion.valores.sodio, '1.500');
   assert.equal((await nuevo.storage.getPapelera()).etiquetas.length, 1);
   assert.equal((await nuevo.storage.getTemplates())[0].data.titulo, 'T');
+  assert.equal((await nuevo.storage.getInventario())[0].grupo, 'ACC-01');
   assert.equal((await nuevo.storage.getSettings()).paperSize, '80');
   assert.deepEqual(nuevo.avisos, [a.id]); // solo la vigente programa aviso
   // Cargarlo otra vez no duplica
-  assert.deepEqual(await r.cargarRespaldo(r.leerRespaldo(archivo)), { etiquetas: 0, plantillas: 0, configuracion: false });
+  assert.deepEqual(await r.cargarRespaldo(r.leerRespaldo(archivo)), { etiquetas: 0, plantillas: 0, inventario: 0, configuracion: false });
 });
 
 test('cargar un respaldo no cambia lo que ya existe', async () => {
@@ -50,4 +52,5 @@ test('rechaza archivos ajenos y limpia datos raros', () => {
   assert.equal(r.etiquetas.length, 1);
   assert.deepEqual([r.etiquetas[0].id, r.etiquetas[0].titulo, r.etiquetas[0].precio, r.etiquetas[0].nutricion.ingredientes], ['7', '', '1990', '']);
   assert.equal(r.plantillas[0].data.titulo, '');
+  assert.deepEqual(r.inventario, []); // respaldo de la 1.5.0
 });

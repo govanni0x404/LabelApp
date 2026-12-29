@@ -72,3 +72,16 @@ test('papelera: recuperar y borrar para siempre', async () => {
   await t.storage.borrarPlantillaDefinitivo(p.id);
   assert.deepEqual(await t.storage.getPapelera(), { etiquetas: [], plantillas: [] });
 });
+
+test('inventario: guardar, editar y borrar sin mezclarse con las etiquetas', async () => {
+  const t = telefono();
+  const a = await t.storage.guardarInventario({ grupo: 'A' });
+  await new Promise(r => setTimeout(r, 3));
+  await t.storage.guardarInventario({ grupo: 'B' });
+  await new Promise(r => setTimeout(r, 3));
+  await t.storage.guardarInventario({ grupo: 'A2' }, a.id);
+  assert.deepEqual((await t.storage.getInventario()).map(i => i.grupo), ['A2', 'B']);
+  assert.deepEqual(await titulos(t), []);
+  await t.storage.borrarInventario(a.id);
+  assert.deepEqual((await t.storage.getInventario()).map(i => i.grupo), ['B']);
+});

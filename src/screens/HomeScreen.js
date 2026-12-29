@@ -55,14 +55,17 @@ export default function HomeScreen({ navigation }) {
       return;
     }
     setChecking(true);
+    let device = null;
     try {
-      const device = await connectPrinter(printer.id);
+      device = await connectPrinter(printer.id);
       setPrinterOk(true);
       // Si ya estaba conectada, el botón dice "Probar": imprime la página de prueba
       if (printerOk === true) await printTestPage(device, printer.name ?? printer.id);
-    } catch {
+    } catch (e) {
       setPrinterOk(false);
-      Alert.alert('Error', 'No se pudo conectar. Asegúrate de que la impresora esté encendida.');
+      Alert.alert('Error', device
+        ? (e?.message ?? 'No se pudo imprimir la prueba.')
+        : 'No se pudo conectar. Asegúrate de que la impresora esté encendida.');
     } finally {
       setChecking(false);
     }

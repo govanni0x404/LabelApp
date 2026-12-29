@@ -10,6 +10,7 @@ import { saveLabel, updateLabel, saveTemplate, updateTemplate, getSettings } fro
 import { formatDate, parseDateString, addDays } from '../utils/dates';
 import { normalizarNutricion, valoresInvalidos, NUTRICION_VACIA } from '../utils/nutrition';
 import useConfirmarSalida from '../utils/useConfirmarSalida';
+import { unirItems } from '../utils/texto';
 import NutritionForm from '../components/NutritionForm';
 import ItemsInput from '../components/ItemsInput';
 import { colors, radius, shadow } from '../theme';
@@ -67,6 +68,7 @@ export default function LabelFormScreen({ navigation, route }) {
   const [form, setForm] = useState(formVacio);
   const [tocado, setTocado] = useState(false); // ¿hay cambios sin guardar?
   useConfirmarSalida(tocado);
+  const [itemNuevo, setItemNuevo] = useState(''); // item escrito que aún no se agrega con "+"
   const [guardando, setGuardando] = useState(false);
   const [dateField, setDateField] = useState(null);
   const [dateValue, setDateValue] = useState(new Date());
@@ -165,19 +167,28 @@ export default function LabelFormScreen({ navigation, route }) {
     return true;
   };
 
+  // Datos a guardar, incluido el item que quedó escrito sin tocar "+".
+  const tomarDatos = () => {
+    const datos = { ...form, items: unirItems(form.items, itemNuevo) };
+    setForm(datos);
+    setItemNuevo('');
+    return datos;
+  };
+
   const handleGrabar = async () => {
     if (!validar()) return;
+    const datos = tomarDatos();
     setGuardando(true);
     try {
       if (etiquetaEditar?.id) {
-        const etiqueta = await updateLabel(etiquetaEditar.id, { ...form, vigente: true }); // si estaba borrada, vuelve al historial
+        const etiqueta = await updateLabel(etiquetaEditar.id, { ...datos, vigente: true }); // si estaba borrada, vuelve al historial
         setTocado(false);
         Alert.alert('✅ Actualizado', '¿Deseas imprimir ahora?', [
           { text: 'Imprimir', onPress: () => navigation.navigate('Printer', { etiqueta }) },
           { text: 'Volver', style: 'cancel', onPress: () => navigation.goBack() },
         ]);
       } else {
-        const etiqueta = await saveLabel(form);
+        const etiqueta = await saveLabel(datos);
         setTocado(false);
         Alert.alert('✅ Guardado', '¿Deseas imprimir ahora?', [
           { text: 'Imprimir', onPress: () => navigation.navigate('Printer', { etiqueta }) },
@@ -196,7 +207,7 @@ export default function LabelFormScreen({ navigation, route }) {
     if (!validar()) return;
     try {
       const nombre = String(form.titulo).trim();
-      const data = { ...form };
+      const data = tomarDatos();
       if (templateId) {
         Alert.alert('Plantilla', '¿Deseas reemplazar la plantilla actual o crear una nueva?', [
           { text: 'Reemplazar', onPress: async () => {
@@ -246,7 +257,16 @@ export default function LabelFormScreen({ navigation, route }) {
           {c.required ? <Text style={styles.required}> *</Text> : null}
         </Text>
         {key === 'items' ? (
-          <ItemsInput value={form.items} onChange={v => update('items', v)} placeholder={c.placeholder} />
+          <ItemsInput
+            value={form.items}
+            onChange={v => update('items', v)}
+            nuevo={itemNuevo}
+            onNuevo={v => {
+              if (v) setTocado(true);
+              setItemNuevo(v);
+            }}
+            placeholder={c.placeholder}
+          />
         ) : isDate ? (
           <TouchableOpacity
             style={[styles.input, styles.dateInput, dateField === key && styles.inputFocus]}

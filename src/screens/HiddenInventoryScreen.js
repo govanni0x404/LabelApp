@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   View,
@@ -11,6 +11,10 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { guardarInventario } from '../utils/storage';
+import { formatDate } from '../utils/dates';
+import { limpiarTexto } from '../utils/escpos';
+import useConfirmarSalida from '../utils/useConfirmarSalida';
 import { colors, radius } from '../theme';
 
 const CAMPOS = [
@@ -24,52 +28,79 @@ const CAMPOS = [
   { key: 'footer', label: 'Pie', placeholder: 'CONTROL INTERNO' },
 ];
 
-function formatToday() {
-  const d = new Date();
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yyyy = String(d.getFullYear());
-  return `${dd}/${mm}/${yyyy}`;
-}
+const formVacio = () => ({
+  titulo: 'INVENTARIO',
+  grupo: '',
+  serial: '',
+  descripcion: '',
+  ubicacion: '',
+  cantidad: '1',
+  fecha: formatDate(new Date()),
+  footer: 'CONTROL INTERNO',
+});
 
-function cleanText(value) {
-  return String(value ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
-
-export default function HiddenInventoryScreen({ navigation }) {
+export default function HiddenInventoryScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
-  const [form, setForm] = useState({
-    titulo: 'INVENTARIO',
-    grupo: '',
-    serial: '',
-    descripcion: '',
-    ubicacion: '',
-    cantidad: '1',
-    fecha: formatToday(),
-    footer: 'CONTROL INTERNO',
-  });
+  const [form, setForm] = useState(formVacio);
+  const [idGuardado, setIdGuardado] = useState(null); // etiqueta que se está editando (null = nueva)
+  const [tocado, setTocado] = useState(false);
+  useConfirmarSalida(tocado);
+  const tocadoRef = useRef(false);
+  useEffect(() => {
+    tocadoRef.current = tocado;
+  }, [tocado]);
+
+  // Viene de "Inventario guardado": abrir para editar, o copiar como nueva con fecha de hoy
+  const abrir = route.params?.abrir ?? null;
+  useEffect(() => {
+    if (!abrir?.item) return;
+    const datos = formVacio();
+    Object.keys(datos).forEach(k => { datos[k] = String(abrir.item[k] ?? ''); });
+    if (abrir.copia) datos.fecha = formVacio().fecha;
+    const cargar = () => {
+      setForm(datos);
+      setIdGuardado(abrir.copia ? null : abrir.item.id);
+      setTocado(false);
+    };
+    if (!tocadoRef.current) {
+      cargar();
+      return;
+    }
+    Alert.alert('Cambios sin guardar', '¿Reemplazar lo que estabas escribiendo por la etiqueta guardada?', [
+      { text: 'Seguir con lo mío', style: 'cancel' },
+      { text: 'Reemplazar', style: 'destructive', onPress: cargar },
+    ]);
+  }, [abrir]);
 
   const preview = useMemo(() => ({
     tipo: 'inventory50',
-    titulo: cleanText(form.titulo || 'INVENTARIO').slice(0, 18),
-    grupo: cleanText(form.grupo).slice(0, 18),
-    serial: cleanText(form.serial).slice(0, 18),
-    descripcion: cleanText(form.descripcion).slice(0, 28),
-    ubicacion: cleanText(form.ubicacion).slice(0, 18),
-    cantidad: cleanText(form.cantidad).slice(0, 6),
-    fecha: cleanText(form.fecha).slice(0, 10),
-    footer: cleanText(form.footer || 'CONTROL INTERNO').slice(0, 22),
+    titulo: limpiarTexto(form.titulo || 'INVENTARIO').slice(0, 18),
+    grupo: limpiarTexto(form.grupo).slice(0, 18),
+    serial: limpiarTexto(form.serial).slice(0, 18),
+    descripcion: limpiarTexto(form.descripcion).slice(0, 28),
+    ubicacion: limpiarTexto(form.ubicacion).slice(0, 18),
+    cantidad: limpiarTexto(form.cantidad).slice(0, 6),
+    fecha: limpiarTexto(form.fecha).slice(0, 10),
+    footer: limpiarTexto(form.footer || 'CONTROL INTERNO').slice(0, 22),
   }), [form]);
 
   const update = (key, value) => {
+    setTocado(true);
     setForm(prev => ({ ...prev, [key]: value }));
   };
 
-  const handlePrint = () => {
+  // Guarda (nueva o cambios) y pasa a imprimir
+  const handlePrint = async () => {
     if (!preview.grupo && !preview.serial && !preview.descripcion) {
       Alert.alert('Datos incompletos', 'Agrega al menos grupo, serie o descripcion antes de imprimir.');
+      return;
+    }
+    try {
+      const item = await guardarInventario(form, idGuardado);
+      setIdGuardado(item.id);
+      setTocado(false);
+    } catch {
+      Alert.alert('Error', 'No se pudo guardar.');
       return;
     }
     navigation.navigate('Printer', {
@@ -79,16 +110,9 @@ export default function HiddenInventoryScreen({ navigation }) {
   };
 
   const handleClear = () => {
-    setForm({
-      titulo: 'INVENTARIO',
-      grupo: '',
-      serial: '',
-      descripcion: '',
-      ubicacion: '',
-      cantidad: '1',
-      fecha: formatToday(),
-      footer: 'CONTROL INTERNO',
-    });
+    setForm(formVacio());
+    setIdGuardado(null);
+    setTocado(false);
   };
 
   return (
@@ -105,7 +129,9 @@ export default function HiddenInventoryScreen({ navigation }) {
       >
         <Text style={styles.title}>Formato adhesivo 50x30</Text>
         <Text style={styles.subtitle}>
-          Seccion privada para etiquetas de inventario con diseno compacto y compatible con impresoras Bluetooth.
+          {idGuardado
+            ? 'Estás editando una etiqueta guardada. Para empezar otra, toca "Nueva etiqueta" abajo.'
+            : 'Al imprimir se guarda sola. Las guardadas están en el reloj de arriba.'}
         </Text>
 
         <View style={styles.previewCard}>
@@ -141,11 +167,11 @@ export default function HiddenInventoryScreen({ navigation }) {
         ))}
 
         <TouchableOpacity style={styles.primaryBtn} onPress={handlePrint}>
-          <Text style={styles.primaryBtnText}>Ir a imprimir</Text>
+          <Text style={styles.primaryBtnText}>Guardar e imprimir</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.secondaryBtn} onPress={handleClear}>
-          <Text style={styles.secondaryBtnText}>Limpiar datos</Text>
+          <Text style={styles.secondaryBtnText}>{idGuardado ? 'Nueva etiqueta' : 'Limpiar datos'}</Text>
         </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>

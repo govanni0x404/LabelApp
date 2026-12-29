@@ -5,6 +5,7 @@ import { NUTRICION_CONFIG_DEFECTO } from './nutrition';
 
 const KEY_ANTIGUA = 'etiquetas_v1'; // hasta la 1.4.1: todas las etiquetas juntas
 const ETIQUETA_PREFIX = 'etiqueta:'; // desde la 1.4.2: cada etiqueta por separado
+const INVENTARIO_PREFIX = 'inventario:';
 const PRINTER_KEY = 'printer_v1';
 const TEMPLATES_KEY = 'plantillas_v1';
 const SETTINGS_KEY = 'settings_v1';
@@ -440,18 +441,44 @@ export async function borrarPlantillaDefinitivo(id) {
   await borrarRemoto('templates', id);
 }
 
+// ─── Inventario (etiquetas 50x30) ─────────────────────────────────────────────
+
+/** Etiquetas de inventario guardadas, la última usada primero. */
+export async function getInventario() {
+  const keys = (await AsyncStorage.getAllKeys()).filter(k => k.startsWith(INVENTARIO_PREFIX));
+  if (!keys.length) return [];
+  return (await AsyncStorage.multiGet(keys))
+    .map(([, raw]) => leerEtiqueta(raw))
+    .filter(i => i?.id)
+    .sort((a, b) => String(b.actualizadoEn ?? '').localeCompare(String(a.actualizadoEn ?? '')));
+}
+
+/** Guarda una etiqueta de inventario. Con id reemplaza la que existe; sin id crea una nueva. */
+export async function guardarInventario(datos, id = null) {
+  const ahora = new Date();
+  const item = { ...datos, id: id ?? String(ahora.getTime()), actualizadoEn: ahora.toISOString() };
+  await AsyncStorage.setItem(`${INVENTARIO_PREFIX}${item.id}`, JSON.stringify(item));
+  return item;
+}
+
+export async function borrarInventario(id) {
+  await AsyncStorage.removeItem(`${INVENTARIO_PREFIX}${id}`);
+}
+
 // ─── Respaldo (el archivo se arma y se lee en respaldo.js) ────────────────────
 
 export async function datosParaRespaldo() {
-  const [etiquetas, plantillas, configuracion] = await Promise.all([getLabelsRaw(), getTemplatesRaw(), getSettings()]);
-  return { etiquetas: etiquetas.map(({ notifId, ...l }) => l), plantillas, configuracion };
+  const [etiquetas, plantillas, inventario, configuracion] = await Promise.all([
+    getLabelsRaw(), getTemplatesRaw(), getInventario(), getSettings(),
+  ]);
+  return { etiquetas: etiquetas.map(({ notifId, ...l }) => l), plantillas, inventario, configuracion };
 }
 
 /**
  * Agrega lo que no exista en este teléfono. La configuración solo se usa si aquí nunca se guardó una.
- * Devuelve { etiquetas, plantillas, configuracion } con lo que se agregó.
+ * Devuelve { etiquetas, plantillas, inventario, configuracion } con lo que se agregó.
  */
-export async function agregarDesdeRespaldo({ etiquetas = [], plantillas = [], configuracion = null }) {
+export async function agregarDesdeRespaldo({ etiquetas = [], plantillas = [], inventario = [], configuracion = null }) {
   const vistas = new Set((await getLabelsRaw()).map(l => l.id));
   const nuevas = etiquetas.filter(l => !vistas.has(l.id) && vistas.add(l.id));
   // Primero se guarda todo junto (o todo o nada) y después se programan los avisos
@@ -466,6 +493,12 @@ export async function agregarDesdeRespaldo({ etiquetas = [], plantillas = [], co
     await AsyncStorage.setItem(TEMPLATES_KEY, JSON.stringify([...actuales, ...nuevasPlantillas]));
   }
 
+  const idsInventario = new Set((await getInventario()).map(i => i.id));
+  const nuevoInventario = inventario.filter(i => !idsInventario.has(i.id) && idsInventario.add(i.id));
+  if (nuevoInventario.length) {
+    await AsyncStorage.multiSet(nuevoInventario.map(i => [`${INVENTARIO_PREFIX}${i.id}`, JSON.stringify(i)]));
+  }
+
   const usarConfig = Boolean(configuracion) && !(await AsyncStorage.getItem(SETTINGS_KEY));
   if (usarConfig) await saveSettings(configuracion);
 
@@ -473,5 +506,5 @@ export async function agregarDesdeRespaldo({ etiquetas = [], plantillas = [], co
     const notifId = l.vigente !== false ? await scheduleExpiryNotification(l) : null;
     if (notifId) await guardarEtiqueta({ ...l, notifId });
   }
-  return { etiquetas: nuevas.length, plantillas: nuevasPlantillas.length, configuracion: usarConfig };
+  return { etiquetas: nuevas.length, plantillas: nuevasPlantillas.length, inventario: nuevoInventario.length, configuracion: usarConfig };
 }

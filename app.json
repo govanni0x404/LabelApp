@@ -2,7 +2,7 @@
   "expo": {
     "name": "LabelApp",
     "slug": "LabelApp",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "labelapp",
@@ -70,6 +70,7 @@
           "color": "#4f46e5"
         }
       ],
+      "./plugins/app-de-prueba",
       "expo-font",
       "expo-secure-store",
       [
